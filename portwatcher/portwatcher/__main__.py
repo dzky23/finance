@@ -1,5 +1,6 @@
 """Kommandozeile:  python -m portwatcher <befehl>
 
+  intro                   Startbild und Version
   web [--port 8501]       Web-Oberfläche (Cockpit)
   worker                  Hintergrunddienst (Checks + Tagesreport)
   run [--all] [--no-send] Einmaliger Prüflauf (--all: auch geschlossene Börsen)
@@ -16,12 +17,16 @@ import logging
 import os
 import sys
 
+from . import __version__
+
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     p = argparse.ArgumentParser(prog="portwatcher")
+    p.add_argument("--version", action="version", version=f"PortWatcher {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("intro")
     web = sub.add_parser("web")
     web.add_argument("--host", default=os.environ.get("PORTWATCHER_HOST", "127.0.0.1"))
     web.add_argument("--port", type=int, default=int(os.environ.get("PORTWATCHER_PORT", "8501")))
@@ -38,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("telegram-test")
     sub.add_parser("telegram-chat-id")
     args = p.parse_args(argv)
+
+    if args.cmd == "intro":
+        from .banner import print_banner
+        print_banner()
+        return 0
 
     if args.cmd == "web":
         import uvicorn

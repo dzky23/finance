@@ -1,7 +1,7 @@
 # finance
 
-Private Werkzeuge rund um Depot und Märkte.
+Small, honest tools for my own money.
 
-| Projekt | Inhalt |
+| Project | What it is |
 |---|---|
-| [portwatcher](portwatcher/) | Depot- und Watchlist-Monitor: Chartanalyse mit Score 1–5, Kontrollleuchten fürs Depot, Alerts per Telegram, flatex-Import |
+| [**portwatcher**](portwatcher/) | A private cockpit for depot and watchlist: chart analysis with a 1–5 score, control lamps for the depot, Telegram alerts, flatex import. Runs quietly in Docker. |

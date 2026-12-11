@@ -39,6 +39,8 @@ def run_worker() -> None:
     scheduler.add_job(report, CronTrigger(day_of_week=days, hour=hh, minute=mm),
                       id="daily_report", max_instances=1, coalesce=True, misfire_grace_time=1800)
 
+    from .banner import banner
+    log.info("\n%s", banner())
     log.info("Worker gestartet – Datenquelle %s, Intervall %s Min., Report %s (%s)",
              s.data_source, sched_cfg["check_interval_minutes"], sched_cfg["daily_report_time"], days)
     # Beim Start: volle Historie laden und analysieren, ohne Alerts für geschlossene Börsen zu senden

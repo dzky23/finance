@@ -251,3 +251,14 @@ def test_worker_schedules_jobs(monkeypatch, demo_app):
     monkeypatch.setattr(BlockingScheduler, "start", lambda self: captured.setdefault("jobs", self.get_jobs()))
     worker.run_worker()
     assert {j.id for j in captured["jobs"]} == {"cycle", "daily_report"}
+
+
+def test_banner_and_version():
+    from portwatcher import __version__
+    from portwatcher.__main__ import main
+    from portwatcher.banner import LOGO, banner
+    plain = banner(color=False)
+    assert __version__ in plain and "quiet until it matters" in plain
+    width = max(len(line) for line in LOGO.splitlines())
+    assert all(len(line) <= width for line in plain.splitlines())
+    assert "\033[" in banner(color=True) and main(["intro"]) == 0
