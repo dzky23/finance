@@ -131,6 +131,9 @@ def normalize_currency(currency: str | None) -> tuple[str, float]:
 
 
 def guess_currency(ticker: str) -> str:
+    from ..benchmarks import INDEX_CURRENCY
+    if ticker in INDEX_CURRENCY:
+        return INDEX_CURRENCY[ticker]
     eur = (".DE", ".F", ".VI", ".AS", ".PA", ".MI", ".MC", ".BR", ".HE", ".LS", ".IR", ".DU", ".MU", ".SG", ".BE")
     if ticker.endswith("=X"):
         return ticker[3:6]

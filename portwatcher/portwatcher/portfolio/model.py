@@ -1,8 +1,15 @@
-"""Depot- und Watchlist-Modell: führt Import, manuelle Positionen und Overrides zusammen."""
+"""Depot- und Watchlist-Modell: führt Importe, Positionen aus dem Cockpit, manuelle Positionen
+(config/portfolio.yaml) und Overrides zusammen.
+
+Jeder Import ist ein eigenes Depot (data/imports/<id>.yaml) – flatex, Trade Republic,
+Portfolio Performance … stehen nebeneinander. Ein neuer Import desselben Depots ersetzt nur
+dessen Positionen. Positionen aus dem Cockpit liegen in data/positions.yaml.
+"""
 from __future__ import annotations
 
 import logging
 import re
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -10,7 +17,6 @@ from pathlib import Path
 import yaml
 
 from ..config import Settings, deep_merge
-from .flatex import ImportResult
 from .resolver import IsinResolver
 
 log = logging.getLogger(__name__)
@@ -32,6 +38,7 @@ class Instrument:
     cost_currency: str = "EUR"
     stop: dict | None = None
     source: str | None = None
+    sources: list[str] = field(default_factory=list)  # Depots, aus denen die Position stammt
 
     @property
     def role(self) -> str:
@@ -40,32 +47,128 @@ class Instrument:
         return "portfolio" if self.in_portfolio else "watchlist"
 
 
-def write_import(settings: Settings, result: ImportResult, resolver: IsinResolver,
-                 manual_tickers: dict[str, str] | None = None) -> tuple[list[dict], list[str]]:
-    """Löst ISINs auf und schreibt data/portfolio_import.yaml. Liefert (Positionen, nicht aufgelöste ISINs)."""
+COCKPIT = "cockpit"          # Kennung der Positionen, die im Cockpit angelegt wurden
+
+
+def imports_dir(settings: Settings) -> Path:
+    return settings.data_dir / "imports"
+
+
+def positions_path(settings: Settings) -> Path:
+    return settings.data_dir / "positions.yaml"
+
+
+def depot_id(name: str | None) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:40]
+    return slug if slug and slug != COCKPIT else "import"
+
+
+def position_key(p: dict) -> str:
+    """Schlüssel einer Importzeile für die Symbol-Zuordnung im Cockpit."""
+    return p.get("isin") or p.get("ticker") or p.get("name") or ""
+
+
+def migrate_legacy(settings: Settings) -> None:
+    """Import aus Version ≤ 0.3 (data/portfolio_import.yaml) wird zum Depot „flatex“."""
+    old = settings.import_path
+    if not old.exists():
+        return
+    dest = imports_dir(settings) / "flatex.yaml"
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        doc = yaml.safe_load(old.read_text(encoding="utf-8")) or {}
+        doc = {"depot": "flatex", "broker": "flatex", **{k: v for k, v in doc.items() if k != "source"}}
+        dest.write_text(yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    old.unlink()
+
+
+def write_import(settings: Settings, result, resolver: IsinResolver, manual_tickers: dict[str, str] | None = None,
+                 depot: str | None = None, broker: str | None = None) -> tuple[list[dict], list[str]]:
+    """Löst ISINs auf und schreibt data/imports/<depot>.yaml. Liefert (Positionen, Schlüssel ohne Symbol)."""
     manual_tickers = manual_tickers or {}
     unresolved = []
     out = []
     for pos in result.positions:
-        p = dict(pos)
-        ticker = manual_tickers.get(p["isin"]) or resolver.resolve(p["isin"])
-        if manual_tickers.get(p["isin"]):
-            resolver.set(p["isin"], manual_tickers[p["isin"]])
+        p = {k: v for k, v in dict(pos).items() if v is not None and not k.startswith("_")}
+        key = position_key(p)
+        ticker = manual_tickers.get(key) or p.get("ticker") or (resolver.resolve(p["isin"]) if p.get("isin") else None)
+        if manual_tickers.get(key) and p.get("isin"):
+            resolver.set(p["isin"], manual_tickers[key])
         if not ticker:
-            unresolved.append(p["isin"])
+            unresolved.append(key)
         p["ticker"] = ticker
         out.append(p)
+    migrate_legacy(settings)
+    name = (depot or broker or getattr(result, "broker", None) or "Import").strip()[:40]
     doc = {
+        "depot": name,
+        "broker": broker or getattr(result, "broker", None),
         "imported_at": datetime.now().isoformat(timespec="seconds"),
-        "source": "flatex Depotbestand",
         "positions": out,
     }
-    settings.import_path.write_text(
-        "# Automatisch erzeugt durch den flatex-Import – nicht von Hand ändern.\n"
-        + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True),
-        encoding="utf-8",
-    )
+    path = imports_dir(settings) / f"{depot_id(name)}.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# Automatisch erzeugt durch den Import – nicht von Hand ändern.\n"
+                    + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return out, unresolved
+
+
+def _read_import(path: Path) -> dict:
+    try:
+        return yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        log.warning("Import %s nicht lesbar", path)
+        return {}
+
+
+def list_depots(settings: Settings) -> list[dict]:
+    migrate_legacy(settings)
+    out = []
+    for path in sorted(imports_dir(settings).glob("*.yaml")):
+        doc = _read_import(path)
+        out.append({"id": path.stem, "name": doc.get("depot") or path.stem, "broker": doc.get("broker"),
+                    "imported_at": doc.get("imported_at"), "count": len(doc.get("positions") or [])})
+    cockpit = load_cockpit_positions(settings)
+    if cockpit:
+        out.append({"id": COCKPIT, "name": None, "broker": None, "imported_at": None, "count": len(cockpit)})
+    return out
+
+
+def delete_depot(settings: Settings, depot: str) -> bool:
+    if depot == COCKPIT:
+        p = positions_path(settings)
+        if p.exists():
+            p.unlink()
+            return True
+        return False
+    if not re.fullmatch(r"[a-z0-9-]{1,40}", depot):
+        return False
+    path = imports_dir(settings) / f"{depot}.yaml"
+    if path.exists():
+        path.unlink()
+        return True
+    return False
+
+
+def load_cockpit_positions(settings: Settings) -> list[dict]:
+    p = positions_path(settings)
+    if not p.exists():
+        return []
+    doc = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+    return [x for x in doc.get("positions") or [] if isinstance(x, dict) and x.get("ticker")]
+
+
+def save_cockpit_positions(settings: Settings, positions: list[dict]) -> None:
+    p = positions_path(settings)
+    for pos in positions:
+        pos.setdefault("id", uuid.uuid4().hex[:8])
+    p.write_text("# Positionen aus dem Cockpit – am einfachsten dort ändern.\n"
+                 + yaml.safe_dump({"positions": positions}, sort_keys=False, allow_unicode=True), encoding="utf-8")
+
+
+def data_files(settings: Settings) -> list[Path]:
+    """Dateien, deren Änderung den Depotstand ändert (für den Cache der Web-Oberfläche)."""
+    return sorted(imports_dir(settings).glob("*.yaml")) + [positions_path(settings), imports_dir(settings)]
 
 
 def _override_for(settings: Settings, isin: str | None, ticker: str | None) -> dict:
@@ -80,11 +183,8 @@ def load_instruments(settings: Settings, resolver: IsinResolver | None = None) -
     """Alle beobachteten Instrumente, Schlüssel = Ticker."""
     instruments: dict[str, Instrument] = {}
 
-    # 1) Depot: Import
-    imported: list[dict] = []
-    if settings.import_path.exists():
-        doc = yaml.safe_load(settings.import_path.read_text(encoding="utf-8")) or {}
-        imported = doc.get("positions") or []
+    # 1) Depot: Importe, Positionen aus dem Cockpit, manuelle Positionen
+    migrate_legacy(settings)
 
     def add_position(p: dict, source: str) -> None:
         ov = _override_for(settings, p.get("isin"), p.get("ticker"))
@@ -97,11 +197,13 @@ def load_instruments(settings: Settings, resolver: IsinResolver | None = None) -
         qty = float(p.get("quantity") or 0)
         inst = instruments.get(ticker)
         if inst and inst.in_portfolio:
-            # Gleicher Ticker aus zwei Quellen: Stück addieren, Einstand gewichten
+            # Gleicher Ticker aus zwei Depots: Stück addieren, Einstand gewichten
             total = inst.quantity + qty
             if inst.cost_price is not None and p.get("cost_price") is not None and total:
                 inst.cost_price = (inst.cost_price * inst.quantity + float(p["cost_price"]) * qty) / total
             inst.quantity = total
+            if source not in inst.sources:
+                inst.sources.append(source)
             return
         instruments[ticker] = Instrument(
             ticker=ticker,
@@ -116,12 +218,17 @@ def load_instruments(settings: Settings, resolver: IsinResolver | None = None) -
             cost_currency=(p.get("cost_currency") or "EUR").upper(),
             stop=ov.get("stop") or p.get("stop"),
             source=source,
+            sources=[source],
         )
 
-    for p in imported:
-        add_position(p, "flatex")
+    for path in sorted(imports_dir(settings).glob("*.yaml")):
+        doc = _read_import(path)
+        for p in doc.get("positions") or []:
+            add_position(p, doc.get("depot") or path.stem)
+    for p in load_cockpit_positions(settings):
+        add_position(p, COCKPIT)
     for p in settings.portfolio_manual:
-        add_position(p, "manuell")
+        add_position(p, "config")
 
     # 2) Watchlist
     for w in settings.watchlist:

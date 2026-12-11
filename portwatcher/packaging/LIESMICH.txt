@@ -1,0 +1,41 @@
+PortWatcher – Alpha für Tester / alpha for testers
+==================================================
+
+DEUTSCH
+Starten: Windows: PortWatcher.exe doppelklicken. macOS: PortWatcher.app öffnen.
+Linux: PortWatcher/PortWatcher starten. Keine Installation nötig.
+
+Beim ersten Start warnt das System, weil das Programm nicht signiert ist:
+- Windows: „Der Computer wurde durch Windows geschützt“ → „Weitere Informationen“ →
+  „Trotzdem ausführen“.
+- macOS: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
+
+Das Cockpit öffnet sich im Browser. PortWatcher läuft weiter, solange das Symbol neben
+der Uhr (macOS: in der Menüleiste) zu sehen ist. Dort: Cockpit öffnen, Jetzt prüfen,
+Beim Anmelden starten, Beenden.
+
+Deine Daten bleiben auf deinem Rechner:
+  Windows  %APPDATA%\PortWatcher
+  macOS    ~/Library/Application Support/PortWatcher
+  Linux    ~/.local/share/portwatcher
+Löschen: Programmordner und diesen Datenordner entfernen.
+
+PortWatcher ist eine Alpha: einige Module sind noch nicht getestet, die Signale sind
+keine Anlageberatung. Teststand: https://github.com/dzky23/finance/tree/main/portwatcher
+
+ENGLISH
+Start: Windows: double-click PortWatcher.exe. macOS: open PortWatcher.app.
+Linux: run PortWatcher/PortWatcher. Nothing to install.
+
+On first start the system warns because the app is not signed:
+- Windows: "More info" → "Run anyway".
+- macOS: System Settings → Privacy & Security → "Open Anyway".
+
+The cockpit opens in your browser. PortWatcher keeps running while its icon is next to
+the clock (macOS: in the menu bar): Open cockpit, Check now, Start at login, Quit.
+
+Your data stays on your computer (folders above). To remove it, delete the app folder
+and that data folder.
+
+PortWatcher is an alpha: some modules are not tested yet, and the signals are not
+investment advice. Test status: https://github.com/dzky23/finance/tree/main/portwatcher

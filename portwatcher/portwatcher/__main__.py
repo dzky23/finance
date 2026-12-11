@@ -1,11 +1,12 @@
 """Kommandozeile / command line:  python -m portwatcher <command>
 
   intro                   Startbild und Version / banner and version
+  desktop [--data DIR]    Programm: Cockpit + Prüfung + Symbol neben der Uhr / app: cockpit, checks, tray icon
   web [--port 8501]       Web-Oberfläche / web interface (cockpit)
   worker                  Hintergrunddienst / background service (checks + daily report)
   run [--all] [--no-send] Einmal prüfen / run one check (--all: closed exchanges too)
   report [--no-send]      Tagesreport / daily report
-  import-flatex FILE      flatex-Depotbestand importieren / import flatex holdings
+  import FILE [--depot N] Depot importieren / import holdings (Broker-Export, Portfolio Performance)
   resolve ISIN            ISIN -> Symbol-Kandidaten / symbol candidates
   telegram-test           Testnachricht / test message
   telegram-chat-id        Chat-ID ermitteln / find chat ID (message the bot first)
@@ -33,6 +34,10 @@ def _lang() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["desktop"]:                    # Programm ohne Installation: eigene Optionen
+        from .desktop import main as desktop_main
+        return desktop_main(argv[1:])
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
     from .i18n import T
@@ -41,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--version", action="version", version=f"PortWatcher {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("intro", help=t("cli.h.intro"))
+    sub.add_parser("desktop", help=t("cli.h.desktop"))
     web = sub.add_parser("web", help=t("cli.h.web"))
     web.add_argument("--host", default=os.environ.get("PORTWATCHER_HOST", "127.0.0.1"))
     web.add_argument("--port", type=int, default=int(os.environ.get("PORTWATCHER_PORT", "8501")))
@@ -50,8 +56,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--no-send", action="store_true", help=t("cli.h.no_send"))
     rp = sub.add_parser("report", help=t("cli.h.report"))
     rp.add_argument("--no-send", action="store_true", help=t("cli.h.no_send"))
-    imp = sub.add_parser("import-flatex", help=t("cli.h.import"))
-    imp.add_argument("file")
+    for name in ("import", "import-flatex"):
+        imp = sub.add_parser(name, help=t("cli.h.import") if name == "import" else t("cli.h.import_flatex"))
+        imp.add_argument("file")
+        imp.add_argument("--depot", help=t("cli.h.depot"))
     res = sub.add_parser("resolve", help=t("cli.h.resolve"))
     res.add_argument("isin")
     sub.add_parser("telegram-test", help=t("cli.h.tg_test"))
@@ -100,23 +108,36 @@ def main(argv: list[str] | None = None) -> int:
         print(app.daily_report(send=not args.no_send))
         return 0
 
-    if args.cmd == "import-flatex":
-        from .portfolio.flatex import parse_depotbestand
-        from .portfolio.model import write_import
-        result = parse_depotbestand(args.file)
-        print(t("cli.mapping"), result.column_mapping)
+    if args.cmd in ("import", "import-flatex"):
+        from .portfolio.flatex import ImportProblem
+        from .portfolio.imports import NeedsMapping, parse_file
+        from .portfolio.model import depot_id, imports_dir, write_import
+        try:
+            result = parse_file(args.file, profiles=app.settings.data_dir / "import_profiles.json")
+        except NeedsMapping as nm:
+            print(t("imp.needs_mapping"), t("cli.map_in_cockpit"))
+            print(t("cli.columns"), ", ".join(nm.columns))
+            return 1
+        except ImportProblem as exc:
+            print(t(exc.key, **exc.params))
+            return 1
+        print(t("cli.detected", kind=t(f"imp.kind.{result.kind}"), broker=result.broker or "–"))
+        if result.mapping:
+            print(t("cli.mapping"), result.mapping)
         for w in result.warnings:
             print(t("cli.note"), t.item(w))
-        positions, unresolved = write_import(app.settings, result, app.resolver)
+        depot = args.depot or result.broker or "Import"
+        positions, unresolved = write_import(app.settings, result, app.resolver, depot=depot, broker=result.broker)
         for pos in positions:
-            print(t("cli.position", isin=pos["isin"], ticker=str(pos["ticker"] or "???"), qty=f"{pos['quantity']:g}",
-                    cost=t.price(pos["cost_price"]) if pos["cost_price"] is not None else "–",
-                    ccy=pos["cost_currency"], name=pos["name"]))
+            print(t("cli.position", isin=pos.get("isin") or "–", ticker=str(pos["ticker"] or "???"),
+                    qty=f"{pos['quantity']:g}",
+                    cost=t.price(pos["cost_price"]) if pos.get("cost_price") is not None else "–",
+                    ccy=pos.get("cost_currency") or "", name=pos.get("name") or ""))
         if unresolved:
             print("\n" + t("cli.unresolved"))
-            for isin in unresolved:
-                print(f"  - isin: {isin}\n    ticker: ???")
-        print("\n" + t("cli.saved", n=len(positions), path=app.settings.import_path))
+            for key in unresolved:
+                print(f"  - isin: {key}\n    ticker: ???")
+        print("\n" + t("cli.saved", n=len(positions), path=imports_dir(app.settings) / f"{depot_id(depot)}.yaml"))
         return 0
 
     if args.cmd == "resolve":

@@ -12,6 +12,7 @@ from .alerts.engine import Alert, AlertEngine
 from .alerts.telegram import Notifier, make_notifier
 from .analysis.analyze import Analysis, analyze
 from .analysis.scoring import advice_key
+from .benchmarks import current as current_benchmark
 from .config import Settings, load_settings
 from .data.market import MarketData
 from .data.providers import make_provider
@@ -46,17 +47,24 @@ class App:
         ir = s.cfg["isin_resolution"]
         self.resolver = IsinResolver(self.provider, s.isin_cache_path, ir["fallback_exchanges"], ir["prefer_home_market"])
         self.engine = AlertEngine(s, self.store)
-        self.notifier = notifier or make_notifier(s.telegram_token, s.telegram_chat_id, s.cfg["telegram"]["enabled"])
+        self._own_notifier = notifier is None          # in Tests wird ein Ersatz übergeben
+        self.notifier = notifier or self._make_notifier()
+
+    def _make_notifier(self) -> Notifier:
+        s = self.settings
+        return make_notifier(s.telegram_token, s.telegram_chat_id, s.cfg["telegram"]["enabled"])
 
     # ------------------------------------------------------------------
     def reload(self) -> None:
         """Konfiguration neu einlesen (z.B. nach Änderung der YAML-Dateien)."""
         self.settings = load_settings(self.settings.config_dir, self.settings.data_dir)
         self.engine = AlertEngine(self.settings, self.store)
+        if self._own_notifier:
+            self.notifier = self._make_notifier()
 
     @property
     def benchmark(self) -> str | None:
-        return self.settings.cfg["benchmark"].get("ticker")
+        return current_benchmark(self.settings.cfg).ticker
 
     def instruments(self) -> dict[str, Instrument]:
         inst = load_instruments(self.settings, self.resolver)
@@ -180,7 +188,8 @@ def format_report(app: App, instruments: dict[str, Instrument], analyses: dict[s
             lines.append(_e(t("rep.pnl", p=view.pnl, q=view.pnl_pct or 0)))
         if view.drawdown_pct is not None:
             lines.append(_e(t("rep.drawdown", d=view.drawdown_pct)))
-        perf = [t("rep.perf_item_bm" if b is not None else "rep.perf_item", label=t(f"perf.{k}"), p=p, b=b)
+        bm = current_benchmark(app.settings.cfg).name
+        perf = [t("rep.perf_item_bm" if b is not None else "rep.perf_item", label=t(f"perf.{k}"), p=p, b=b, bm=bm)
                 for k, (p, b) in view.perf.items() if p is not None]
         if perf:
             lines.append(_e(t("rep.perf", items=" · ".join(perf))))

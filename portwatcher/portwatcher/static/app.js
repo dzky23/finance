@@ -170,7 +170,7 @@
         k(L("kpi.value"), eur(d.total_value)) +
         k(L("kpi.today"), `<span class="${dir(d.day_change)}">${eur(d.day_change, 0, true)}</span>`, `<span class="${dir(d.day_pct)}">${pct(d.day_pct)}</span>`) +
         k(L("kpi.since"), `<span class="${dir(d.pnl)}">${eur(d.pnl, 0, true)}</span>`, `<span class="${dir(d.pnl_pct)}">${pct(d.pnl_pct)}</span>`, "opt2") +
-        k(L("kpi.year"), `<span class="${dir(p1.value)}">${pct(p1.value)}</span>`, p1.benchmark != null ? `${esc(meta.benchmark)} ${pct(p1.benchmark)}` : "", "opt") +
+        k(L("kpi.year"), `<span class="${dir(p1.value)}">${pct(p1.value)}</span>`, p1.benchmark != null ? `${esc(meta.benchmark.name)} ${pct(p1.benchmark)}` : "", "opt") +
         k(L("kpi.risk"), eur(d.total_risk), d.risk_pct != null ? pct(d.risk_pct, 1, false) : "", "opt");
       $("#lamps").hidden = false;
       $("#lamps").innerHTML = d.lamps.map((l) => {
@@ -190,6 +190,7 @@
     $("#alert-count").hidden = !n;
     $("#alert-count").textContent = n > 99 ? "99+" : n;
     $("#tg-state").textContent = L(meta.telegram ? "menu.tg.on" : "menu.tg.off");
+    $$(".desktop-only").forEach((el) => { el.hidden = !meta.desktop; });
   }
 
   // ------------------------------------------------------------------ Liste
@@ -586,17 +587,20 @@
       pf2 += fact(L("p.weight"), pct(p.weight_pct, 1, false));
       pf2 += fact(L("p.stop"), price(p.stop_price), p.stop_dist_pct != null ? pct(-p.stop_dist_pct) : "", p.stop_dist_pct != null && p.stop_dist_pct <= 2 ? "down" : "");
       pf2 += fact(L("p.risk"), eur(p.risk_eur));
-      h += `<section class="sec"><h2>${L("sec.position")}</h2><dl class="facts">${pf2}</dl>${p.stop_desc ? `<div class="facts-note">${L("p.stop_note", { d: esc(p.stop_desc) })}</div>` : ""}</section>`;
+      h += `<section class="sec"><h2>${L("sec.position")}</h2><dl class="facts">${pf2}</dl>${p.stop_desc ? `<div class="facts-note">${L("p.stop_note", { d: esc(p.stop_desc) })}</div>` : ""}` +
+        (d.sources.length ? `<div class="facts-note">${L("pos.from", { d: d.sources.map(esc).join(", ") })}</div>` : "") +
+        (d.cockpit ? `<div class="btn-row" style="margin-top:10px"><button type="button" class="btn" data-pos-edit="${esc(d.ticker)}">${L("pos.edit")}</button></div>` : "") + `</section>`;
     }
 
     h += `<section class="sec"><h2>${L("sec.alerts")} <span>${d.alerts.length ? L("alerts.latest", { n: d.alerts.length }) : ""}</span></h2>` + (d.alerts.length
       ? `<ul class="mini-alerts">${d.alerts.map((a) => `<li data-sev="${a.severity}"><i></i><div>${esc(stripIcon(a.title))}<time>${ddhh.format(new Date(a.ts))}</time></div></li>`).join("")}</ul>`
       : `<div class="muted">${L("alerts.none_value")}</div>`) + `</section>`;
 
+    const take = !d.in_portfolio ? `<button type="button" class="btn" data-pos-edit="${esc(d.ticker)}" data-ccy="${esc(d.currency || "")}">${L("pos.take")}</button>` : "";
     if (!d.tracked) {
-      h += `<section class="sec"><div class="btn-row"><button type="button" class="btn primary" data-watch-add="${esc(d.ticker)}">${L("btn.watch_add")}</button></div></section>`;
+      h += `<section class="sec"><div class="btn-row"><button type="button" class="btn primary" data-watch-add="${esc(d.ticker)}">${L("btn.watch_add")}</button>${take}</div></section>`;
     } else if (d.in_watchlist && !d.in_portfolio) {
-      h += `<section class="sec"><div class="btn-row"><button type="button" class="btn quiet" data-watch-remove="${esc(d.ticker)}">${L("btn.watch_remove")}</button></div></section>`;
+      h += `<section class="sec"><div class="btn-row">${take}<button type="button" class="btn quiet" data-watch-remove="${esc(d.ticker)}">${L("btn.watch_remove")}</button></div></section>`;
     }
     h += `<div class="disclaimer">${esc(S.data.meta.disclaimer)} ${L("prices.note")}</div>`;
     return h;
@@ -612,7 +616,7 @@
       destroy("depot");
       $("#stage").innerHTML = `<div class="stage-empty"><h2>${L("dep.empty.title")}</h2>
         <p>${L("dep.empty.text")}</p>
-        <button type="button" class="btn primary" data-act="import">${L("kpi.import")}</button></div>`;
+        <div class="btn-row" style="justify-content:center"><button type="button" class="btn primary" data-act="import">${L("kpi.import")}</button><button type="button" class="btn" data-pos-add>${L("pos.add")}</button></div></div>`;
       $("#inspector").innerHTML = `<section class="sec"><h2>${L("dep.how")}</h2><div class="reasons"><ul>
         <li><i class="z">1</i><span>${L("dep.how.1")}</span></li>
         <li><i class="z">2</i><span>${L("dep.how.2")}</span></li>
@@ -621,14 +625,20 @@
       return;
     }
     const pos = S.data.instruments.filter((i) => i.in_portfolio && i.position).sort((a, b) => b.position.weight_pct - a.position.weight_pct);
-    const bench = S.data.meta.benchmark || "Benchmark";
+    const bm = S.data.meta.benchmark;
+    const bench = bm.name;
     const c = palette();
     $("#stage").innerHTML = `
       <section class="stage-head">
         <div class="title">
           <button type="button" class="btn quiet back" data-back>${L("back")}</button>
           <h1>${L("dep.title")}</h1>
-          <div class="sub"><span>${L("list.positions", { n: `<b>${pos.length}</b>` })}</span><span>${L("dep.cost", { v: `<b>${eur(d.total_cost)}</b>` })}</span><span>${L("dep.vs", { b: `<b>${esc(bench)}</b>` })}</span></div>
+          <div class="sub"><span>${L("list.positions", { n: `<b>${pos.length}</b>` })}</span><span>${L("dep.cost", { v: `<b>${eur(d.total_cost)}</b>` })}</span><span><button type="button" class="btn quiet small-btn" data-pos-add>+ ${L("pos.add")}</button></span><span class="bench"><label for="bench-sel">${L("dep.vs.label")}</label><select id="bench-sel" class="inline-select" title="${esc(bm.label)}"><option value="${esc(bm.key)}">${esc(bench)}</option></select></span></div>
+          <form class="bench-custom" id="bench-custom" hidden>
+            <input id="bench-tk" required maxlength="20" spellcheck="false" autocomplete="off" placeholder="${esc(L("bm.custom.ph"))}" aria-label="${esc(L("bm.custom.symbol"))}">
+            <input id="bench-nm" maxlength="60" autocomplete="off" placeholder="${esc(L("bm.custom.name"))}" aria-label="${esc(L("bm.custom.name"))}">
+            <button type="submit" class="btn primary">${L("bm.custom.apply")}</button><button type="button" class="btn quiet" id="bench-cancel">${L("cancel")}</button>
+          </form>
         </div>
         <div class="quote">
           <div class="px">${eur(d.total_value)}</div>
@@ -648,7 +658,66 @@
       </div>`;
     $("#inspector").innerHTML = inspectorDepot(d);
     buildDepotChart(d);
+    fillBenchmarks();
   }
+
+  // ------------------------------------------------------------------ Vergleichsindex
+  async function settingsData(force) {
+    if (force || !S.settings || S.settings._lang !== LANG) {
+      S.settings = await api("/api/settings");
+      S.settings._lang = LANG;
+    }
+    return S.settings;
+  }
+  async function fillBenchmarks() {
+    const sel = $("#bench-sel");
+    if (!sel) return;
+    let st;
+    try { st = await settingsData(); } catch { return; }
+    if (!$("#bench-sel")) return;
+    sel.innerHTML = benchOptions(st, S.data.meta.benchmark);
+  }
+  function benchOptions(st, cur) {
+    const opt = (b, text) => `<option value="${esc(b.key)}"${b.key === cur.key ? " selected" : ""}>${esc(text)}</option>`;
+    const etf = st.benchmarks.filter((b) => b.kind === "etf");
+    const idx = st.benchmarks.filter((b) => b.kind !== "etf");
+    return `<optgroup label="${esc(L("bm.group.etf"))}">${etf.map((b) => opt(b, b.name)).join("")}</optgroup>` +
+      `<optgroup label="${esc(L("bm.group.index"))}">${idx.map((b) => opt(b, `${b.name} · ${b.kind === "total" ? L("bm.short.total") : L("bm.short.price")}`)).join("")}</optgroup>` +
+      `<optgroup label="${esc(L("bm.group.custom"))}">` +
+      (cur.key === "custom" ? `<option value="custom" selected>${esc(cur.name)}</option>` : "") +
+      `<option value="custom-new">${esc(L("bm.custom.other"))}</option></optgroup>`;
+  }
+  async function setBenchmark(body) {
+    const st = await post("/api/settings", { benchmark: body });
+    S.settings = { ...st, _lang: LANG };
+    await loadState(true);
+    toast(L("bm.saved", { b: st.benchmark.name }));
+  }
+  document.addEventListener("change", async (e) => {
+    if (e.target.id !== "bench-sel") return;
+    const v = e.target.value;
+    if (v === "custom-new") {
+      $("#bench-custom").hidden = false;
+      $("#bench-tk").focus();
+      return;
+    }
+    if (v === "custom") return;
+    try { await setBenchmark({ key: v }); } catch (err) { toast(err.message, true); fillBenchmarks(); }
+  });
+  document.addEventListener("submit", async (e) => {
+    if (e.target.id !== "bench-custom") return;
+    e.preventDefault();
+    const btn = e.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try {
+      await setBenchmark({ ticker: $("#bench-tk").value.trim().toUpperCase(), name: $("#bench-nm").value.trim() || null });
+    } catch (err) { toast(err.message, true); btn.disabled = false; }
+  });
+  document.addEventListener("click", (e) => {
+    if (e.target.id !== "bench-cancel") return;
+    $("#bench-custom").hidden = true;
+    fillBenchmarks();
+  });
 
   function positionsTable(pos, d) {
     const lim = d.limits.position;
@@ -681,7 +750,7 @@
     const chart = LC.createChart(el, baseOptions(c, (p) => eur(p)));
     chart.applyOptions({ rightPriceScale: { scaleMargins: { top: 0.12, bottom: 0.06 } } });
     const v = chart.addSeries(LC.LineSeries, { color: c.accent, lineWidth: 2, title: L("dep.legend.depot"), priceLineVisible: false });
-    const b = chart.addSeries(LC.LineSeries, { color: c.ink2, lineWidth: 1, title: S.data.meta.benchmark || "Benchmark", priceLineVisible: false, crosshairMarkerVisible: false });
+    const b = chart.addSeries(LC.LineSeries, { color: c.ink2, lineWidth: 1, title: S.data.meta.benchmark.name, priceLineVisible: false, crosshairMarkerVisible: false });
     const ctx = { chart, v, b, d };
     charts.depot = ctx;
     setDepotRange(ctx);
@@ -708,7 +777,7 @@
     const dv = (p.value / win[0].value - 1) * 100;
     const db = ctx.bStart && p.benchmark != null ? (p.benchmark / ctx.bStart.benchmark - 1) * 100 : null;
     $("#dlg").innerHTML = `<span><b>${day(p.time)}</b></span><span>${L("dep.legend.depot")} <b>${eur(p.value)}</b> <span class="${dir(dv)}">${pct(dv)}</span></span>` +
-      (db != null ? `<span>${esc(S.data.meta.benchmark)} <span class="${dir(db)}">${pct(db)}</span></span><span>${L("dep.diff")} <b class="${dir(dv - db)}">${pp(dv - db)}</b></span>` : "");
+      (db != null ? `<span>${esc(S.data.meta.benchmark.name)} <span class="${dir(db)}">${pct(db)}</span></span><span>${L("dep.diff")} <b class="${dir(dv - db)}">${pp(dv - db)}</b></span>` : "");
   }
 
   function inspectorDepot(d) {
@@ -719,12 +788,13 @@
           : `<p class="muted">${L("lamp.desc." + l.key)} ${L("lamp.calm")}</p>`}
       </div></div>`).join("") + `</section>`;
 
-    const bench = S.data.meta.benchmark || "Benchmark";
+    const bm = S.data.meta.benchmark;
+    const bench = bm.name;
     h += `<section class="sec"><h2>${L("sec.perf")} <span>${L("sec.perf.sub")}</span></h2><table class="perf"><thead><tr><th>${L("perf.period")}</th><th>${L("dep.legend.depot")}</th><th>${esc(bench)}</th><th>${L("dep.diff")}</th></tr></thead><tbody>` +
       d.perf.map((p) => {
         const diff = p.value != null && p.benchmark != null ? p.value - p.benchmark : null;
         return `<tr><td>${esc(p.label)}</td><td class="${dir(p.value)}">${pct(p.value)}</td><td class="${dir(p.benchmark)}">${pct(p.benchmark)}</td><td class="${dir(diff)}">${pp(diff)}</td></tr>`;
-      }).join("") + `</tbody></table></section>`;
+      }).join("") + `</tbody></table><p class="facts-note">${esc(L("bm.note." + bm.kind, { b: bm.name }))}</p></section>`;
 
     const lim = d.limits.sector;
     const scale = Math.max(lim * 1.2, ...d.sectors.map((s) => s.pct));
@@ -774,7 +844,7 @@
       <label class="drop" id="drop">
         <strong>${L("imp.drop")}</strong>
         <span>${L("imp.choose")}</span>
-        <input type="file" id="imp-file" accept=".csv,.txt,.xls,.xlsx,.html,.htm" class="sr">
+        <input type="file" id="imp-file" accept=".csv,.txt,.xls,.xlsx,.html,.htm,.xml,.zip,.portfolio" class="sr">
       </label>
       <ol class="steps"><li>${L("imp.step1")}</li><li>${L("imp.step2")}</li><li>${L("imp.step3")}</li></ol>`;
     $("#imp-foot").innerHTML = `<span class="muted">${L("imp.local")}</span><button type="button" class="btn" data-close>${L("cancel")}</button>`;
@@ -787,44 +857,257 @@
   }
   async function uploadImport(file) {
     $("#imp-body").innerHTML = `<div class="empty-note">${L("imp.reading", { f: esc(file.name) })}</div>`;
+    $("#imp-foot").innerHTML = "";
     const fd = new FormData();
     fd.append("file", file);
     let r;
-    try { r = await api("/api/import/preview", { method: "POST", body: fd }); } catch (e) {
-      $("#imp-body").innerHTML = `<div class="warnbox">${esc(e.message)}</div><button type="button" class="btn" id="imp-again">${L("imp.again")}</button>`;
-      $("#imp-again").addEventListener("click", openImport);
-      return;
-    }
-    const missing = r.positions.filter((p) => !p.ticker).length;
+    try { r = await api("/api/import/preview", { method: "POST", body: fd }); } catch (e) { return importError(e); }
+    showImport(r);
+  }
+  function importError(e) {
+    $("#imp-body").innerHTML = `<div class="warnbox">${esc(e.message)}</div><button type="button" class="btn" id="imp-again">${L("imp.again")}</button>`;
+    $("#imp-foot").innerHTML = "";
+    $("#imp-again").addEventListener("click", openImport);
+  }
+  function showImport(r) { return r.needs_mapping ? showMapping(r) : showPreview(r); }
+
+  /** Spalten einmal zuordnen – die Zuordnung merkt sich PortWatcher je Dateiaufbau. */
+  function showMapping(r, problem) {
+    const opts = (sel) => `<option value="">${L("map.none")}</option>` +
+      r.columns.map((c) => `<option value="${esc(c)}"${c === sel ? " selected" : ""}>${esc(c)}</option>`).join("");
     $("#imp-body").innerHTML =
+      `<div class="warnbox">${esc(problem || r.message)}</div>
+      <p class="muted">${L("map.intro")}</p>
+      <div class="map-grid">${r.fields.map((f) => `<label for="map-${f}">${L("map." + f)}${["quantity"].includes(f) ? " *" : ""}</label>
+        <select id="map-${f}" data-map="${f}">${opts(r.mapping[f])}</select>`).join("")}</div>
+      <p class="muted small">${L("map.required")}</p>
+      <div class="table-scroll"><table class="imp sample"><thead><tr>${r.columns.map((c) => `<th>${esc(c)}</th>`).join("")}</tr></thead>
+      <tbody>${r.sample.map((row) => `<tr>${row.map((v) => `<td>${esc(v === "nan" ? "" : v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+    $("#imp-foot").innerHTML = `<span class="muted">${esc(r.filename)}</span>
+      <div class="btn-row"><button type="button" class="btn" data-close>${L("cancel")}</button><button type="button" class="btn primary" id="map-apply">${L("map.apply")}</button></div>`;
+    $("#map-apply").addEventListener("click", (e) => busy(e.currentTarget, async () => {
+      const mapping = {};
+      $$("#imp-body select[data-map]").forEach((sel) => { if (sel.value) mapping[sel.dataset.map] = sel.value; });
+      if (!mapping.quantity || !(mapping.isin || mapping.ticker)) { showMapping({ ...r, mapping }, L("map.required")); return; }
+      let res;
+      try { res = await post("/api/import/mapping", { upload_id: r.upload_id, mapping }); } catch (err) { return importError(err); }
+      if (res.needs_mapping) { showMapping({ ...res, mapping }, L("map.required")); return; }
+      S.importMapping = mapping;
+      showPreview(res);
+    }));
+  }
+
+  function showPreview(r) {
+    const missing = r.positions.filter((p) => !p.ticker).length;
+    const kind = `${L("imp.kind." + r.kind)}${r.broker ? " · " + esc(r.broker) : ""}`;
+    $("#imp-body").innerHTML =
+      `<div class="imp-head"><span class="chip">${kind}</span>
+        <label class="imp-depot"><span>${L("imp.depot")}</span><input id="imp-depot" maxlength="40" list="imp-depots" value="${esc(r.depot)}" required></label>
+        <datalist id="imp-depots">${r.depots.map((d) => `<option value="${esc(d.name)}">`).join("")}</datalist></div>
+      <p class="muted small" id="imp-replaces"></p>` +
       r.warnings.map((w) => `<div class="warnbox">${esc(w)}</div>`).join("") +
       (missing ? `<div class="warnbox">${L("imp.missing", { n: missing })}</div>` : "") +
-      `<table class="imp"><thead><tr><th>${L("imp.th.holding")}</th><th>${L("imp.th.isin")}</th><th class="r">${L("imp.th.qty")}</th><th class="r">${L("imp.th.cost")}</th><th>${L("imp.th.symbol")}</th></tr></thead><tbody>` +
-      r.positions.map((p, i) => `<tr><td>${esc(p.name)}</td><td class="muted">${esc(p.isin)}</td><td class="r">${num(p.quantity, Number.isInteger(p.quantity) ? 0 : 3)}</td>
+      `<div class="table-scroll"><table class="imp"><thead><tr><th>${L("imp.th.holding")}</th><th>${L("imp.th.isin")}</th><th class="r">${L("imp.th.qty")}</th><th class="r">${L("imp.th.cost")}</th><th>${L("imp.th.symbol")}</th></tr></thead><tbody>` +
+      r.positions.map((p, i) => `<tr><td>${esc(p.name)}</td><td class="muted">${esc(p.isin || "–")}</td><td class="r">${num(p.quantity, Number.isInteger(p.quantity) ? 0 : 3)}</td>
         <td class="r">${p.cost_price == null ? "–" : price(p.cost_price) + " " + esc(p.cost_currency)}</td>
-        <td><input data-isin="${esc(p.isin)}" value="${esc(p.ticker)}" list="cand${i}" class="${p.ticker ? "" : "missing"}" aria-label="${L("imp.symbol_for", { n: esc(p.name) })}">
+        <td><input data-key="${esc(p.key)}" value="${esc(p.ticker)}" list="cand${i}" class="${p.ticker ? "" : "missing"}" aria-label="${L("imp.symbol_for", { n: esc(p.name) })}">
         <datalist id="cand${i}">${p.candidates.map((c) => `<option value="${esc(c.symbol)}">${esc(exchange(c.exchange))}</option>`).join("")}</datalist></td></tr>`).join("") +
-      `</tbody></table>`;
-    const skipped = !r.skipped_rows ? "" : r.skipped_rows === 1 ? L("imp.skipped1") : L("imp.skipped", { n: r.skipped_rows });
+      `</tbody></table></div>`;
+    const replaces = () => {
+      const name = $("#imp-depot").value.trim().toLowerCase();
+      const hit = r.depots.find((d) => d.name.toLowerCase() === name);
+      $("#imp-replaces").textContent = hit ? L("imp.replaces", { d: hit.name }) : L("imp.new_depot");
+    };
+    $("#imp-depot").addEventListener("input", replaces);
+    replaces();
+    const skipped = !r.skipped_rows || r.kind !== "holdings" ? "" : r.skipped_rows === 1 ? L("imp.skipped1") : L("imp.skipped", { n: r.skipped_rows });
     $("#imp-foot").innerHTML = `<span class="muted">${L("imp.found", { n: r.positions.length })}${skipped}</span>
       <div class="btn-row"><button type="button" class="btn" data-close>${L("cancel")}</button><button type="button" class="btn primary" id="imp-commit">${L("imp.apply")}</button></div>`;
-    $$("#imp-body input[data-isin]").forEach((inp) => inp.addEventListener("input", () => inp.classList.toggle("missing", !inp.value.trim())));
+    $$("#imp-body input[data-key]").forEach((inp) => inp.addEventListener("input", () => inp.classList.toggle("missing", !inp.value.trim())));
     $("#imp-commit").addEventListener("click", (e) => busy(e.currentTarget, async () => {
       const tickers = {};
-      $$("#imp-body input[data-isin]").forEach((inp) => { tickers[inp.dataset.isin] = inp.value.trim().toUpperCase(); });
-      const res = await post("/api/import/commit", { upload_id: r.upload_id, tickers });
+      $$("#imp-body input[data-key]").forEach((inp) => { tickers[inp.dataset.key] = inp.value.trim().toUpperCase(); });
+      const depot = $("#imp-depot").value.trim() || r.depot;
+      const res = await post("/api/import/commit", { upload_id: r.upload_id, tickers, depot, mapping: S.importMapping || null });
+      S.importMapping = null;
       dlg().close();
-      toast(L("imp.done", { n: res.count }) + (res.unresolved.length ? L("imp.done_skipped", { l: res.unresolved.join(", ") }) : ""));
+      toast(L("imp.done", { n: res.count, d: res.depot }) + (res.unresolved.length ? L("imp.done_skipped", { l: res.unresolved.join(", ") }) : ""));
       await loadState(true);
       go("depot");
     }));
   }
 
+  // ------------------------------------------------------------------ Einstellungen
+  const setDlg = () => $("#settings-dialog");
+  async function openSettings() {
+    closeMenu();
+    $("#set-body").innerHTML = `<div class="empty-note">${L("loading")}</div>`;
+    $("#set-foot").innerHTML = "";
+    if (!setDlg().open) setDlg().showModal();
+    try {
+      const [st, dp] = await Promise.all([settingsData(true), api("/api/depots")]);
+      renderSettings(st, dp.depots);
+    } catch (e) {
+      $("#set-body").innerHTML = `<div class="warnbox">${esc(e.message)}</div>`;
+    }
+  }
+  function tgSection(st) {
+    const tg = st.telegram;
+    if (tg.from_env) return `<div class="tg-state on"><i class="dot"></i>${L("set.tg.on_env")}</div>`;
+    if (tg.configured) {
+      return `<div class="tg-state on"><i class="dot"></i>${esc(L("set.tg.on", { bot: tg.bot || "bot", chat: tg.chat || "" }))}</div>
+        <div class="inline-btns"><button type="button" class="btn" id="tg-test">${L("set.tg.test")}</button><button type="button" class="btn quiet danger" id="tg-off">${L("set.tg.disconnect")}</button></div>`;
+    }
+    let h = `<div class="tg-state"><i class="dot"></i>${L("set.tg.off")}</div><ol class="steps">
+      <li>${L("set.tg.step1")}<div class="tg-row"><input id="tg-token" autocomplete="off" spellcheck="false" placeholder="123456789:ABC…" aria-label="${esc(L("set.tg.token"))}" value="">
+        <button type="button" class="btn" id="tg-save">${L("set.tg.token_save")}</button></div></li>`;
+    if (tg.has_token) {
+      h += `<li>${esc(L("set.tg.step2", { bot: tg.bot || "bot" }))}<div class="tg-row"><button type="button" class="btn primary" id="tg-find">${L("set.tg.find")}</button></div><div id="tg-chats"></div></li>`;
+    }
+    return h + `</ol>`;
+  }
+  function renderSettings(st, depots) {
+    const th = st.thresholds, lim = st.limits;
+    const num_ = (k) => `<label for="th-${k}">${L("set.th." + k)}</label><input type="number" id="th-${k}" data-th="${k}" step="0.1" min="${lim[k][0]}" max="${lim[k][1]}" value="${th[k]}">`;
+    const dl = depots.length ? `<ul class="depot-list">${depots.map((d) => `<li><div><div class="n">${esc(d.name)}</div>
+        <div class="s">${L("set.depots.count", { n: d.count })}${d.imported_at ? " · " + L("set.depots.imported", { d: day(d.imported_at) }) : ""}${d.broker && d.broker !== d.name ? " · " + esc(d.broker) : ""}</div></div>
+        <button type="button" class="btn quiet danger" data-depot-del="${esc(d.id)}" data-name="${esc(d.name)}">${L("set.depots.delete")}</button></li>`).join("")}</ul>`
+      : `<p>${L("set.depots.none")}</p>`;
+    $("#set-body").innerHTML = `
+      <section class="set-sec"><h3>${L("set.tg")}</h3><div id="tg-box">${tgSection(st)}</div></section>
+      <section class="set-sec"><h3>${L("set.alerts")}</h3><div class="form-grid">
+        <label for="set-lang">${L("set.alert_lang")}</label>
+        <select id="set-lang" ${st.alert_lang_locked ? "disabled" : ""}><option value="de" lang="de"${st.alert_lang === "de" ? " selected" : ""}>Deutsch</option><option value="en" lang="en"${st.alert_lang === "en" ? " selected" : ""}>English</option></select>
+        ${st.alert_lang_locked ? `<span></span><span class="muted small">${L("set.alert_lang_locked")}</span>` : ""}
+        <label for="set-interval">${L("set.interval")}</label><input type="number" id="set-interval" min="5" max="240" step="1" value="${st.check_interval}">
+        <label for="set-time">${L("set.report_time")}</label><input type="time" id="set-time" value="${esc(st.report_time)}">
+        <label class="check"><input type="checkbox" id="set-report"${st.daily_report ? " checked" : ""}> ${L("set.daily_report")}</label>
+      </div></section>
+      <section class="set-sec"><h3>${L("set.thresholds")}</h3><div class="form-grid">${Object.keys(th).map(num_).join("")}</div></section>
+      <section class="set-sec"><h3>${L("set.bench")}</h3><div class="form-grid"><label for="set-bench">${L("dep.vs.label")}</label>
+        <select id="set-bench">${benchOptions(st, st.benchmark).replace('<option value="custom-new">' + esc(L("bm.custom.other")) + "</option>", "")}</select></div>
+        <p class="small" style="margin-top:8px">${esc(L("bm.note." + st.benchmark.kind, { b: st.benchmark.name }))}</p></section>
+      <section class="set-sec"><h3>${L("set.depots")}</h3>${dl}
+        <div class="inline-btns"><button type="button" class="btn" data-act="import">${L("set.depots.import")}</button><button type="button" class="btn" data-pos-add>${L("pos.add")}</button></div></section>
+      <section class="set-sec"><h3>${L("set.where")}</h3><p>${L("set.where.text", { data: `<span class="path">${esc(st.paths.data)}</span>` })}</p>
+        ${st.data_source === "demo" ? `<p>${L("set.demo")}</p>` : ""}</section>`;
+    $("#set-foot").innerHTML = `<span class="muted small">PortWatcher ${esc(S.data?.meta?.version || "")}</span>
+      <div class="btn-row"><button type="button" class="btn" data-close>${L("cancel")}</button><button type="button" class="btn primary" id="set-save">${L("set.save")}</button></div>`;
+    wireTelegram(st);
+    $("#set-save").addEventListener("click", (e) => busy(e.currentTarget, async () => {
+      // Nur Geändertes speichern – was unverändert bleibt, darf weiter aus config.yaml kommen
+      const body = {};
+      const interval = +$("#set-interval").value, time = $("#set-time").value, rep = $("#set-report").checked;
+      if (interval !== st.check_interval) body.check_interval = interval;
+      if (time && time !== st.report_time) body.report_time = time;
+      if (rep !== st.daily_report) body.daily_report = rep;
+      if (!st.alert_lang_locked && $("#set-lang").value !== st.alert_lang) body.alert_lang = $("#set-lang").value;
+      $$("#set-body [data-th]").forEach((inp) => {
+        if (+inp.value !== st.thresholds[inp.dataset.th]) (body.thresholds ||= {})[inp.dataset.th] = +inp.value;
+      });
+      const bsel = $("#set-bench").value;
+      if (bsel !== st.benchmark.key && bsel !== "custom") body.benchmark = { key: bsel };
+      const res = await post("/api/settings", body);
+      S.settings = { ...res, _lang: LANG };
+      setDlg().close();
+      toast(L("set.saved"));
+      await loadState(true);
+    }));
+  }
+  function wireTelegram(st) {
+    const rerender = (s2) => { S.settings = { ...s2, _lang: LANG }; $("#tg-box").innerHTML = tgSection(s2); wireTelegram(s2); };
+    $("#tg-save")?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
+      try { rerender(await post("/api/telegram/token", { token: $("#tg-token").value.trim() })); } catch (err) { toast(err.message, true); }
+    }));
+    $("#tg-find")?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
+      let r;
+      try { r = await post("/api/telegram/find-chat"); } catch (err) { toast(err.message, true); return; }
+      if (r.settings.telegram.configured) { rerender(r.settings); toast(L("set.tg.chat_saved")); return; }
+      $("#tg-chats").innerHTML = !r.chats.length ? `<p class="small">${L("set.tg.none")}</p>`
+        : `<p class="small">${L("set.tg.pick")}</p><div class="tg-row">${r.chats.map((c) => `<button type="button" class="btn" data-chat="${esc(c.id)}">${esc(c.name || c.id)}</button>`).join("")}</div>`;
+      $$("#tg-chats [data-chat]").forEach((b) => b.addEventListener("click", () => busy(b, async () => {
+        rerender(await post("/api/telegram/chat", { chat_id: b.dataset.chat }));
+        toast(L("set.tg.chat_saved"));
+      })));
+    }));
+    $("#tg-test")?.addEventListener("click", (e) => action("telegram", e.currentTarget));
+    $("#tg-off")?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
+      rerender(await api("/api/telegram", { method: "DELETE" }));
+    }));
+  }
+  document.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-depot-del]");
+    if (!b) return;
+    await busy(b, async () => {
+      const r = await api(`/api/depots/${encodeURIComponent(b.dataset.depotDel)}`, { method: "DELETE" });
+      toast(L("set.depots.deleted", { d: b.dataset.name }));
+      renderSettings(await settingsData(true), r.depots);
+      await loadState(true);
+    });
+  });
+
+  // ------------------------------------------------------------------ Positionen von Hand
+  const posDlg = () => $("#pos-dialog");
+  async function openPosition(opts = {}) {
+    closeMenu();
+    let pos = null;
+    if (opts.ticker) {
+      try { pos = (await api("/api/positions")).positions.find((p) => p.ticker === opts.ticker) || null; } catch { pos = null; }
+    }
+    const tk = pos?.ticker || opts.ticker || "";
+    const ccy = pos?.cost_currency || opts.currency || "";
+    $("#pos-title").textContent = L(pos ? "pos.edit_title" : "pos.add_title");
+    $("#pos-body").innerHTML = `<div class="form-grid stack">
+        <label for="pos-tk">${L("pos.symbol")}</label><input id="pos-tk" required maxlength="20" spellcheck="false" autocomplete="off" placeholder="${esc(L("pos.symbol.ph"))}" value="${esc(tk)}" ${tk ? "readonly" : ""} style="text-transform:uppercase">
+        <label for="pos-qty">${L("pos.qty")}</label><input id="pos-qty" type="number" required min="0" step="any" value="${pos ? pos.quantity : ""}">
+        <label for="pos-cost">${L("pos.cost")}</label><input id="pos-cost" type="number" min="0" step="any" value="${pos?.cost_price ?? ""}">
+        <label for="pos-ccy">${L("pos.ccy")}</label><input id="pos-ccy" maxlength="3" spellcheck="false" placeholder="EUR" value="${esc(ccy)}" style="text-transform:uppercase">
+        <label for="pos-name">${L("pos.name")}</label><input id="pos-name" maxlength="80" value="${esc(pos?.name || "")}">
+      </div><p class="muted small" style="margin-top:12px">${L("pos.note")}</p>`;
+    $("#pos-foot").innerHTML = `${pos ? `<button type="button" class="btn quiet danger" id="pos-del">${L("pos.delete")}</button>` : "<span></span>"}
+      <div class="btn-row"><button type="button" class="btn" data-close>${L("cancel")}</button><button type="submit" class="btn primary" id="pos-save">${L("pos.save")}</button></div>`;
+    $("#pos-form").onsubmit = (e) => {
+      e.preventDefault();
+      busy($("#pos-save"), async () => {
+        const body = { ticker: $("#pos-tk").value.trim().toUpperCase(), quantity: +$("#pos-qty").value,
+          cost_price: $("#pos-cost").value === "" ? null : +$("#pos-cost").value,
+          cost_currency: $("#pos-ccy").value.trim().toUpperCase() || null, name: $("#pos-name").value.trim() || null };
+        try {
+          const r = pos ? await api(`/api/positions/${pos.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+            : await post("/api/positions", body);
+          posDlg().close();
+          toast(L("pos.saved", { t: r.position.ticker }));
+          await loadState(true);
+        } catch (err) { toast(err.message, true); }
+      });
+    };
+    $("#pos-del")?.addEventListener("click", (e) => busy(e.currentTarget, async () => {
+      await api(`/api/positions/${pos.id}`, { method: "DELETE" });
+      posDlg().close();
+      toast(L("pos.deleted", { t: pos.ticker }));
+      await loadState(true);
+    }));
+    if (setDlg().open) setDlg().close();
+    posDlg().showModal();
+    (tk ? $("#pos-qty") : $("#pos-tk")).focus();
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pos-add], [data-pos-edit]");
+    if (!b) return;
+    openPosition(b.dataset.posEdit ? { ticker: b.dataset.posEdit, currency: b.dataset.ccy } : {});
+  });
+
   // ------------------------------------------------------------------ Menü & Aktionen
   function closeMenu() { $("#menu").hidden = true; $("#btn-menu").setAttribute("aria-expanded", "false"); }
   async function action(act, btn) {
     closeMenu();
-    if (act === "import") return openImport();
+    if (act === "import") { if (setDlg().open) setDlg().close(); return openImport(); }
+    if (act === "settings") return openSettings();
+    if (act === "quit") {
+      await post("/api/app/quit");
+      document.body.innerHTML = `<div class="stage-empty" style="height:100vh"><h2>${L("app.stopped")}</h2><p>${L("app.stopped.text")}</p></div>`;
+      return;
+    }
     if (act === "check") {
       return busy(btn, async () => {
         toast(L("act.checking"));
@@ -879,7 +1162,7 @@
     keep.set("pw-lang", l);
     setLocale();
     applyStatic();
-    if (dlg().open) dlg().close();
+    $$("dialog[open]").forEach((dd) => dd.close());
     await loadState(true);
     if (!$("#drawer").hidden) openDrawer();
   }
@@ -890,7 +1173,7 @@
     const menu = $("#menu");
     if (!menu.hidden && !e.target.closest("#menu, #btn-menu")) closeMenu();
     if (!t) return;
-    if (t.matches("[data-close]")) { dlg().close(); return; }
+    if (t.matches("[data-close]")) { t.closest("dialog")?.close(); return; }
     if (t.dataset.sel) { closeDrawer(); go(t.dataset.sel); return; }
     if (t.dataset.act) { action(t.dataset.act, t); return; }
     if (t.matches("[data-back]")) { location.hash = ""; return; }

@@ -153,8 +153,27 @@ DEMO_UNIVERSE: dict[str, dict] = {
                 "exchange": "AMS", "quote_type": "ETF"},
     "SXR8.DE": {"name": "iShares Core S&P 500 UCITS ETF", "sector": "ETF", "currency": "EUR", "price": 520,
                 "exchange": "GER", "quote_type": "ETF"},
+    # weitere Vergleichsindizes (Cockpit-Auswahl)
+    "VWCE.DE": {"name": "Vanguard FTSE All-World UCITS ETF", "sector": "ETF", "currency": "EUR", "price": 125,
+                "exchange": "GER", "quote_type": "ETF"},
+    "IUSQ.DE": {"name": "iShares MSCI ACWI UCITS ETF", "sector": "ETF", "currency": "EUR", "price": 80,
+                "exchange": "GER", "quote_type": "ETF"},
+    "SXRV.DE": {"name": "iShares Nasdaq 100 UCITS ETF", "sector": "ETF", "currency": "EUR", "price": 1050,
+                "exchange": "GER", "quote_type": "ETF"},
+    "SXRT.DE": {"name": "iShares Core EURO STOXX 50 UCITS ETF", "sector": "ETF", "currency": "EUR", "price": 190,
+                "exchange": "GER", "quote_type": "ETF"},
+    "^GDAXI": {"name": "DAX", "sector": "Index", "currency": "EUR", "price": 23500, "exchange": "GER", "quote_type": "INDEX"},
+    "^ATX": {"name": "ATX", "sector": "Index", "currency": "EUR", "price": 4500, "exchange": "VIE", "quote_type": "INDEX"},
+    "^STOXX50E": {"name": "Euro Stoxx 50", "sector": "Index", "currency": "EUR", "price": 5400, "exchange": "STOXX",
+                  "quote_type": "INDEX"},
+    "^GSPC": {"name": "S&P 500", "sector": "Index", "currency": "USD", "price": 6400, "exchange": "SNP", "quote_type": "INDEX"},
+    "^NDX": {"name": "Nasdaq-100", "sector": "Index", "currency": "USD", "price": 23000, "exchange": "NIM", "quote_type": "INDEX"},
+    "^DJI": {"name": "Dow Jones Industrial Average", "sector": "Index", "currency": "USD", "price": 45000, "exchange": "DJI",
+             "quote_type": "INDEX"},
+    "^SSMI": {"name": "SMI", "sector": "Index", "currency": "CHF", "price": 12300, "exchange": "SWX", "quote_type": "INDEX"},
+    "^N225": {"name": "Nikkei 225", "sector": "Index", "currency": "JPY", "price": 42000, "exchange": "OSA", "quote_type": "INDEX"},
 }
-DEMO_FX = {"EURUSD=X": 1.10, "EURGBP=X": 0.86, "EURCHF=X": 0.94}
+DEMO_FX = {"EURUSD=X": 1.10, "EURGBP=X": 0.86, "EURCHF=X": 0.94, "EURJPY=X": 165.0}
 DEMO_ISIN = {
     "US0378331005": ["AAPL", "APC.DE"],
     "US67066G1040": ["NVDA", "NVD.DE"],

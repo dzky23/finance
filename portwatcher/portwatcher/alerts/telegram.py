@@ -95,6 +95,18 @@ def get_chat_ids(token: str) -> list[tuple[str, str]]:
     return list(out.items())
 
 
+def get_me(token: str) -> str | None:
+    """Benutzername des Bots, None bei falschem Token."""
+    try:
+        r = requests.get(API.format(token=token, method="getMe"), timeout=15)
+    except requests.RequestException as exc:
+        raise ConnectionError(str(exc)) from exc
+    if r.status_code in (401, 404):
+        return None
+    r.raise_for_status()
+    return (r.json().get("result") or {}).get("username")
+
+
 def make_notifier(token: str | None, chat_id: str | None, enabled: bool = True) -> Notifier:
     if enabled and token and chat_id:
         return TelegramNotifier(token, chat_id)

@@ -1,0 +1,107 @@
+<client>
+  <version>66</version>
+  <baseCurrency>EUR</baseCurrency>
+  <securities>
+    <security>
+      <uuid>s-1</uuid>
+      <name>Apple Inc.</name>
+      <currencyCode>USD</currencyCode>
+      <isin>US0378331005</isin>
+      <tickerSymbol>AAPL</tickerSymbol>
+    </security>
+    <security>
+      <uuid>s-2</uuid>
+      <name>Lokale Bank AG</name>
+      <currencyCode>EUR</currencyCode>
+    </security>
+  </securities>
+  <accounts>
+    <account>
+      <uuid>a-1</uuid>
+      <name>Verrechnungskonto</name>
+      <transactions>
+        <account-transaction>
+          <uuid>at-1</uuid>
+          <date>2025-01-10T00:00</date>
+          <currencyCode>EUR</currencyCode>
+          <amount>101000</amount>
+          <security reference="../../../../../securities/security"/>
+          <crossEntry class="buysell">
+            <portfolio>
+              <uuid>p-1</uuid>
+              <name>Depot A</name>
+              <transactions>
+                <portfolio-transaction>
+                  <uuid>pt-1</uuid>
+                  <date reference="../../../../../date"/>
+                  <currencyCode>EUR</currencyCode>
+                  <amount>101000</amount>
+                  <security reference="../../../../../../../../../securities/security"/>
+                  <shares>1000000000</shares>
+                  <type>BUY</type>
+                </portfolio-transaction>
+                <portfolio-transaction>
+                  <uuid>pt-2</uuid>
+                  <date>2025-06-01T00:00</date>
+                  <currencyCode>EUR</currencyCode>
+                  <amount>60000</amount>
+                  <security reference="../../../../../../../../../securities/security"/>
+                  <shares>400000000</shares>
+                  <type>SELL</type>
+                </portfolio-transaction>
+                <portfolio-transaction>
+                  <uuid>pt-3</uuid>
+                  <date>2025-07-01T00:00</date>
+                  <currencyCode>EUR</currencyCode>
+                  <amount>20000</amount>
+                  <security reference="../../../../../../../../../securities/security[2]"/>
+                  <shares>1000000000</shares>
+                  <type>DELIVERY_INBOUND</type>
+                </portfolio-transaction>
+                <portfolio-transaction>
+                  <uuid>pt-4</uuid>
+                  <date>2025-08-01T00:00</date>
+                  <currencyCode>EUR</currencyCode>
+                  <amount>30000</amount>
+                  <security reference="../../../../../../../../../securities/security"/>
+                  <crossEntry class="portfolio-transfer">
+                    <portfolioFrom reference="../../../.."/>
+                    <transactionFrom reference="../.."/>
+                    <portfolioTo>
+                      <uuid>p-2</uuid>
+                      <name>Depot B</name>
+                      <transactions>
+                        <portfolio-transaction>
+                          <uuid>pt-5</uuid>
+                          <date>2025-08-01T00:00</date>
+                          <currencyCode>EUR</currencyCode>
+                          <amount>30000</amount>
+                          <security reference="../../../../../../../../../../../../../securities/security"/>
+                          <crossEntry class="portfolio-transfer" reference="../../../.."/>
+                          <shares>200000000</shares>
+                          <type>TRANSFER_IN</type>
+                        </portfolio-transaction>
+                      </transactions>
+                    </portfolioTo>
+                    <transactionTo reference="../portfolioTo/transactions/portfolio-transaction"/>
+                  </crossEntry>
+                  <shares>200000000</shares>
+                  <type>TRANSFER_OUT</type>
+                </portfolio-transaction>
+              </transactions>
+            </portfolio>
+            <portfolioTransaction reference="../portfolio/transactions/portfolio-transaction"/>
+            <account reference="../../../.."/>
+            <accountTransaction reference="../.."/>
+          </crossEntry>
+          <shares>0</shares>
+          <type>BUY</type>
+        </account-transaction>
+      </transactions>
+    </account>
+  </accounts>
+  <portfolios>
+    <portfolio reference="../../accounts/account/transactions/account-transaction/crossEntry/portfolio"/>
+    <portfolio reference="../../accounts/account/transactions/account-transaction/crossEntry/portfolio/transactions/portfolio-transaction[4]/crossEntry/portfolioTo"/>
+  </portfolios>
+</client>

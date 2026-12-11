@@ -253,7 +253,7 @@ def test_worker_schedules_jobs(monkeypatch, demo_app):
     monkeypatch.setattr(worker, "App", lambda: app)
     monkeypatch.setattr(BlockingScheduler, "start", lambda self: captured.setdefault("jobs", self.get_jobs()))
     worker.run_worker()
-    assert {j.id for j in captured["jobs"]} == {"cycle", "daily_report"}
+    assert {j.id for j in captured["jobs"]} == {"cycle", "daily_report", "settings"}
 
 
 def test_banner_and_version():

@@ -1,0 +1,41 @@
+<client id="1">
+  <version>70</version>
+  <baseCurrency>EUR</baseCurrency>
+  <securities id="2">
+    <security id="3">
+      <uuid>s-9</uuid>
+      <name>SAP SE</name>
+      <currencyCode>EUR</currencyCode>
+      <isin>DE0007164600</isin>
+      <tickerSymbol>SAP.DE</tickerSymbol>
+    </security>
+  </securities>
+  <accounts id="4"/>
+  <portfolios id="5">
+    <portfolio id="6">
+      <uuid>p-9</uuid>
+      <name>Depot</name>
+      <transactions id="7">
+        <portfolio-transaction id="8">
+          <uuid>pt-9</uuid>
+          <date>2024-03-01T00:00</date>
+          <currencyCode>EUR</currencyCode>
+          <amount>36100</amount>
+          <security reference="3"/>
+          <shares>200000000</shares>
+          <type>BUY</type>
+        </portfolio-transaction>
+        <portfolio-transaction id="9">
+          <uuid>pt-10</uuid>
+          <date reference="10"/>
+          <currencyCode>EUR</currencyCode>
+          <amount>18900</amount>
+          <security reference="3"/>
+          <shares>100000000</shares>
+          <type>BUY</type>
+        </portfolio-transaction>
+      </transactions>
+    </portfolio>
+  </portfolios>
+  <properties><entry><string>x</string><date id="10">2024-05-01T00:00</date></entry></properties>
+</client>

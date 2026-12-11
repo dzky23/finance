@@ -8,6 +8,7 @@ import pandas as pd
 
 from ..analysis.analyze import Analysis
 from ..analysis.scoring import advice_key
+from ..benchmarks import current as current_benchmark
 from ..data.market import MarketData
 from ..store import Store
 from .model import Instrument
@@ -140,7 +141,7 @@ def build_portfolio(instruments: dict[str, Instrument], analyses: dict[str, Anal
                 if "benchmark" in series and pd.notna(base.get("benchmark")) else None
             view.perf[label] = (p, bm)
 
-    view.hints = _hints(view, pcfg, scfg)
+    view.hints = _hints(view, pcfg, scfg, current_benchmark(cfg).name)
     return view
 
 
@@ -152,7 +153,7 @@ def over_weight(df: pd.DataFrame, pcfg: dict) -> pd.DataFrame:
     return df[mask]
 
 
-def _hints(view: PortfolioView, pcfg: dict, scfg: dict) -> list[dict]:
+def _hints(view: PortfolioView, pcfg: dict, scfg: dict, bm_name: str) -> list[dict]:
     """Hinweise als Schlüssel + Zahlen; formuliert wird erst bei der Ausgabe (siehe hint_text)."""
     h: list[dict] = []
     df = view.positions
@@ -169,7 +170,7 @@ def _hints(view: PortfolioView, pcfg: dict, scfg: dict) -> list[dict]:
             add("info", "h.drawdown_info", kind="drawdown", d=abs(dd))
     p3, b3 = view.perf.get("3M", (None, None))
     if p3 is not None and b3 is not None and p3 - b3 <= -5:
-        add("info", "h.underperformance", kind="performance", p=p3, b=b3)
+        add("info", "h.underperformance", kind="performance", p=p3, b=b3, bm=bm_name)
 
     # Klumpenrisiko
     for _, r in over_weight(df, pcfg).iterrows():

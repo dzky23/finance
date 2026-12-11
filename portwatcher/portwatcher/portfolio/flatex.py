@@ -1,9 +1,11 @@
-"""Import des flatex-Depotbestands (CSV, XLS, XLSX oder als .xls getarntes HTML).
+"""Bestandslisten lesen (CSV, XLS, XLSX oder als .xls getarntes HTML) – entstanden für den
+flatex-Depotbestand, inzwischen für Exporte vieler Broker (siehe imports.py).
 
-Der Parser ist bewusst tolerant: Er sucht die Kopfzeile anhand der Spalte
-"ISIN", erkennt Spalten über Synonyme und versteht deutsches Zahlenformat
-("1.234,56 EUR"). Mehrere Zeilen derselben ISIN (z.B. verschiedene
-Lagerstellen) werden zusammengefasst, der Einstandskurs stückgewichtet.
+Der Parser ist bewusst tolerant: Er sucht die Kopfzeile anhand einer Schlüsselspalte
+(ISIN, Symbol, Ticker, WKN), erkennt Spalten über deutsche und englische Synonyme und
+versteht deutsches und englisches Zahlenformat ("1.234,56 EUR", "1,234.56"). Mehrere
+Zeilen derselben ISIN (z.B. verschiedene Lagerstellen) werden zusammengefasst, der
+Einstandskurs stückgewichtet.
 """
 from __future__ import annotations
 
@@ -37,18 +39,26 @@ CURRENCY_RE = re.compile(r"\b(EUR|USD|GBP|GBX|CHF|DKK|SEK|NOK|JPY|CAD|AUD|HKD|PL
 SYNONYMS: dict[str, list[str]] = {
     "isin": ["isin"],
     "wkn": ["wkn"],
-    "name": ["bezeichnung", "wertpapier", "wertpapierbezeichnung", "name", "titel", "produkt", "instrument"],
+    "ticker": ["symbol", "ticker", "tickersymbol", "kuerzel", "yahoosymbol"],
+    "name": ["bezeichnung", "wertpapier", "wertpapierbezeichnung", "name", "titel", "produkt", "instrument",
+             "description", "security", "securityname", "asset", "assetname", "holding"],
     "quantity": ["stueck", "stueckanzahl", "stueck/nominale", "stueknominale", "stueckenominale", "nominale",
-                 "bestand", "anzahl", "menge", "stk", "stuecknominal", "stueckbzwnominale", "stuecknom"],
+                 "bestand", "anzahl", "menge", "stk", "stuecknominal", "stueckbzwnominale", "stuecknom",
+                 "quantity", "shares", "units", "qty", "anteile", "position"],
     "cost_price": ["einstandskurs", "einstandspreis", "kaufkurs", "durchschnittskurs", "einstandskursavg",
-                   "oeinstandskurs", "kaufpreis", "einstand", "durchschnittlichereinstandskurs", "einstkurs"],
+                   "oeinstandskurs", "kaufpreis", "einstand", "durchschnittlichereinstandskurs", "einstkurs",
+                   "averagecost", "avgcost", "averageprice", "avgprice", "costprice", "averagecostprice",
+                   "avgcostprice", "costpershare", "purchaseprice"],
     "cost_value": ["einstandswert", "kaufwert", "anschaffungswert", "einstandsbetrag", "anschaffungskosten",
-                   "investiert", "einstandsvolumen"],
-    "currency": ["waehrung", "whg", "devise", "kurswaehrung", "handelswaehrung", "currency"],
+                   "investiert", "einstandsvolumen", "costbasis", "totalcost", "costvalue", "invested",
+                   "purchasevalue", "bookvalue"],
+    "currency": ["waehrung", "whg", "devise", "kurswaehrung", "handelswaehrung", "currency", "ccy"],
     "cost_currency": ["einstandswaehrung", "waehrungeinstand", "einstandskurswaehrung"],
-    "price": ["kurs", "aktuellerkurs", "letzterkurs", "schlusskurs"],
-    "market_value": ["kurswert", "marktwert", "wert", "aktuellerwert", "depotwert"],
+    "price": ["kurs", "aktuellerkurs", "letzterkurs", "schlusskurs", "price", "lastprice", "currentprice"],
+    "market_value": ["kurswert", "marktwert", "wert", "aktuellerwert", "depotwert", "marketvalue", "value"],
 }
+# Spalten, an denen die Kopfzeile erkannt wird
+KEY_COLUMNS = {"isin", "symbol", "ticker", "wkn", "tickersymbol"}
 
 
 def _norm(text: str) -> str:
@@ -126,10 +136,10 @@ def _decode(raw: bytes) -> str:
 
 
 def _frame_with_header(df: pd.DataFrame) -> pd.DataFrame:
-    """Sucht in einem headerlosen DataFrame die Zeile mit 'ISIN' und macht sie zum Header."""
+    """Sucht in einem headerlosen DataFrame die Kopfzeile (Spalte ISIN/Symbol/…) und macht sie zum Header."""
     for i in range(min(len(df), 40)):
         cells = [str(c) for c in df.iloc[i].tolist()]
-        if any(_norm(c) == "isin" for c in cells):
+        if any(_norm(c) in KEY_COLUMNS for c in cells):
             body = df.iloc[i + 1:].copy()
             body.columns = [c if c and c != "nan" else f"col{j}" for j, c in enumerate(cells)]
             return body.reset_index(drop=True)
@@ -167,7 +177,8 @@ def read_table(path: str | Path) -> pd.DataFrame:
         return _frame_with_header(_read_html_table(text))
 
     lines = text.splitlines()
-    hdr = next((i for i, ln in enumerate(lines[:60]) if re.search(r"(^|[;,\t\"])\s*ISIN\s*([;,\t\"]|$)", ln, re.I)), 0)
+    key = r"(^|[;,\t\"])\s*(ISIN|Symbol|Ticker|WKN|Tickersymbol)\s*([;,\t\"]|$)"
+    hdr = next((i for i, ln in enumerate(lines[:60]) if re.search(key, ln, re.I)), 0)
     header_line = lines[hdr] if lines else ""
     sep = max([";", "\t", ","], key=header_line.count)
     body = "\n".join(lines[hdr:])

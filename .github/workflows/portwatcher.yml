@@ -1,0 +1,108 @@
+# PortWatcher: Tests und fertige Programme für Windows, macOS und Linux (ohne Installation).
+# Bei einem Tag "portwatcher-v*" entsteht daraus ein Pre-Release mit den Downloads.
+name: portwatcher
+
+on:
+  push:
+    branches: [main]
+    paths: ["portwatcher/**", ".github/workflows/portwatcher.yml"]
+    tags: ["portwatcher-v*"]
+  pull_request:
+    paths: ["portwatcher/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+    working-directory: portwatcher
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: portwatcher/requirements.txt }
+      - run: pip install -r requirements.txt pytest httpx
+      - run: python -m pytest -q tests
+
+  app:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows-x64, bin: dist/PortWatcher/PortWatcher.exe }
+          - { os: macos-latest, name: macos-arm64, bin: dist/PortWatcher.app/Contents/MacOS/PortWatcher }
+          - { os: ubuntu-22.04, name: linux-x64, bin: dist/PortWatcher/PortWatcher }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip, cache-dependency-path: portwatcher/requirements.txt }
+      - name: Abhängigkeiten
+        run: pip install -r requirements.txt pyinstaller pystray pillow
+      - name: Bauen
+        run: pyinstaller packaging/portwatcher.spec --noconfirm
+      - name: Starten und prüfen (Demo-Daten, ohne Symbol)
+        env: { PORTWATCHER_DATA_SOURCE: demo }
+        run: |
+          DATA="$RUNNER_TEMP/pw-smoke"
+          "${{ matrix.bin }}" --headless --data "$DATA" --port 8611 --exit-after 120 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8611/healthz; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8611/healthz | grep -q portwatcher
+          curl -fsS http://127.0.0.1:8611/api/state | python -c "import json,sys; d=json.load(sys.stdin); assert d['meta']['desktop'], d['meta']; print('ok', d['meta']['version'])"
+          curl -fsS -o /dev/null http://127.0.0.1:8611/static/app.js
+          curl -fsS -X POST http://127.0.0.1:8611/api/app/quit
+          sleep 3
+          cat "$DATA/data/portwatcher.log" | tail -n 20
+          ! grep -q Traceback "$DATA/data/portwatcher.log"
+      - name: Verpacken
+        id: pack
+        run: |
+          VERSION=$(python -c "import portwatcher; print(portwatcher.__version__)")
+          OUT="PortWatcher-$VERSION-${{ matrix.name }}"
+          cp packaging/LIESMICH.txt dist/
+          case "${{ matrix.os }}" in
+            windows-*) (cd dist && 7z a -tzip "../$OUT.zip" PortWatcher LIESMICH.txt > /dev/null); echo "file=portwatcher/$OUT.zip" >> "$GITHUB_OUTPUT" ;;
+            macos-*)   (cd dist && ditto -c -k --keepParent PortWatcher.app "../$OUT.zip" && zip -q "../$OUT.zip" LIESMICH.txt); echo "file=portwatcher/$OUT.zip" >> "$GITHUB_OUTPUT" ;;
+            *)         (cd dist && tar czf "../$OUT.tar.gz" PortWatcher LIESMICH.txt); echo "file=portwatcher/$OUT.tar.gz" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PortWatcher-${{ matrix.name }}
+          path: ${{ steps.pack.outputs.file }}
+          retention-days: 30
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/portwatcher-v')
+    needs: app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: assets, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          prerelease: true
+          name: PortWatcher ${{ github.ref_name }} – Alpha für Tester / alpha for testers
+          files: assets/*
+          body: |
+            **Alpha für Tester / alpha for testers.** PortWatcher ist in Arbeit, einige Module sind noch nicht getestet.
+            PortWatcher is work in progress; some modules are not tested yet.
+
+            | System | Datei / file | Start |
+            |---|---|---|
+            | Windows 10/11 (x64) | `…-windows-x64.zip` | entpacken, `PortWatcher.exe` doppelklicken / unzip, double-click `PortWatcher.exe` |
+            | macOS 13+ (Apple Silicon) | `…-macos-arm64.zip` | entpacken, `PortWatcher.app` öffnen / unzip, open `PortWatcher.app` |
+            | Linux (x64) | `…-linux-x64.tar.gz` | entpacken, `PortWatcher/PortWatcher` starten / unpack, run `PortWatcher/PortWatcher` |
+
+            Die Programme sind nicht signiert: Windows zeigt beim ersten Start „Der Computer wurde durch Windows geschützt“ → „Weitere Informationen“ → „Trotzdem ausführen“; macOS: Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“.
+            The apps are not signed: on Windows click “More info” → “Run anyway”; on macOS go to System Settings → Privacy & Security → “Open Anyway”.
+
+            Teststand / test status: https://github.com/dzky23/finance/blob/main/portwatcher/README.md#test-status

@@ -551,3 +551,58 @@ table.imp input.missing { border-color: var(--caution); background: var(--cautio
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------------------------------------------------------------- Vergleichsindex */
+.sub .bench { display: inline-flex; align-items: center; gap: 6px; }
+.inline-select {
+  max-width: 230px; height: 26px; padding: 0 22px 0 8px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--raised); color: var(--ink); font-weight: 600; font-size: 13px; cursor: pointer;
+}
+.inline-select:hover { border-color: var(--line-strong); }
+.bench-custom { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bench-custom[hidden] { display: none; }
+.bench-custom input {
+  height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); min-width: 0;
+}
+.bench-custom #bench-tk { width: 170px; text-transform: uppercase; }
+.bench-custom #bench-nm { width: 160px; }
+
+/* ---------------------------------------------------------------- Import: Zuordnung, Depotname */
+.imp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+.imp-depot { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.imp-depot input, .map-grid select, .form-grid input, .form-grid select {
+  height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); min-width: 0;
+}
+.imp-depot input { width: 220px; }
+.small { font-size: 12px; }
+.map-grid { display: grid; grid-template-columns: max-content minmax(0, 260px); gap: 8px 14px; align-items: center; margin: 12px 0; }
+.map-grid label { color: var(--ink2); }
+.table-scroll { overflow: auto; max-height: 46vh; }
+table.imp.sample th, table.imp.sample td { white-space: nowrap; font-size: 12px; }
+
+/* ---------------------------------------------------------------- Einstellungen, Positionen */
+dialog.wide { width: min(760px, calc(100vw - 32px)); }
+dialog.narrow { width: min(460px, calc(100vw - 32px)); }
+.set-sec { padding: 4px 0 18px; border-bottom: 1px solid var(--grid); margin-bottom: 16px; }
+.set-sec:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
+.set-sec h3 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+.set-sec p { margin: 0 0 10px; color: var(--ink2); font-size: 13px; line-height: 1.5; }
+.form-grid { display: grid; grid-template-columns: minmax(0, 1fr) 140px; gap: 8px 14px; align-items: center; }
+.form-grid label { color: var(--ink2); font-size: 13px; }
+.form-grid input[type=number], .form-grid input[type=time] { text-align: right; }
+.form-grid .check { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+.form-grid.stack { grid-template-columns: 1fr; }
+.form-grid.stack input { width: 100%; }
+.tg-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.tg-row input { flex: 1 1 260px; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); }
+.tg-state { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.tg-state .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.tg-state.on .dot { background: var(--up); }
+.depot-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.depot-list li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--grid); }
+.depot-list .n { font-weight: 600; }
+.depot-list .s { color: var(--muted); font-size: 12px; }
+.inline-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.danger { color: var(--down); }
+.path { font-family: inherit; word-break: break-all; color: var(--ink); }
+.small-btn { height: 24px; padding: 0 8px; font-size: 12px; }

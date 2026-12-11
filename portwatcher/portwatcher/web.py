@@ -24,20 +24,25 @@ import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .analysis.analyze import Analysis, analyze
 from .analysis.scoring import CATEGORIES, advice_key, reason_text
 from .analysis.signals import event_history
+from . import __version__, usersettings
 from .app import App
+from .benchmarks import current as current_benchmark, payload as benchmark_payload
 from .i18n import T
-from .portfolio.flatex import ImportProblem, parse_depotbestand
+from .portfolio.flatex import ImportProblem
 from .portfolio.health import PortfolioView, hint_text
-from .portfolio.model import Instrument, append_to_watchlist, remove_from_watchlist, write_import
+from .portfolio.imports import MAP_FIELDS, NeedsMapping, parse_file, save_profile
+from .portfolio.model import (COCKPIT, Instrument, append_to_watchlist, data_files, delete_depot, depot_id,
+                              list_depots, load_cockpit_positions, position_key, remove_from_watchlist,
+                              save_cockpit_positions, write_import)
 
 log = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-=^]{0,19}$")
+TICKER_RE = re.compile(r"^\^?[A-Z0-9][A-Z0-9.\-=^]{0,19}$")
 MAX_UPLOAD = 5 * 1024 * 1024
 
 # Kontrollleuchten des Depots: Schlüssel und die Hinweis-Arten, die sie zusammenfassen
@@ -59,6 +64,21 @@ class WatchIn(BaseModel):
 class CommitIn(BaseModel):
     upload_id: str
     tickers: dict[str, str] = {}
+    depot: str | None = Field(default=None, max_length=40)
+    mapping: dict[str, str] | None = None
+
+
+class MappingIn(BaseModel):
+    upload_id: str
+    mapping: dict[str, str]
+
+
+class PositionIn(BaseModel):
+    ticker: str
+    quantity: float = Field(gt=0, lt=1e12)
+    cost_price: float | None = Field(default=None, ge=0, lt=1e9)
+    cost_currency: str | None = Field(default=None, max_length=3)
+    name: str | None = Field(default=None, max_length=80)
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +130,7 @@ class Service:
     def _key(self) -> tuple:
         s = self.core.settings
         files = [s.config_dir / "config.yaml", s.config_dir / "watchlist.yaml", s.config_dir / "portfolio.yaml",
-                 s.import_path]
+                 s.import_path, usersettings.path(s.data_dir), *data_files(s)]
         mtimes = tuple(f.stat().st_mtime if f.exists() else 0 for f in files)
         return (self.core.store.last_fetch(), self.core.store.get_state("last_cycle"), mtimes)
 
@@ -222,6 +242,15 @@ def depot_payload(view: PortfolioView, cfg: dict, t: T) -> dict | None:
     }
 
 
+def depot_label(source: str, t: T) -> str:
+    """Anzeigename eines Depots; Positionen aus dem Cockpit und config/portfolio.yaml übersetzt."""
+    if source == COCKPIT:
+        return t("depot.cockpit")
+    if source == "config":
+        return t("depot.config")
+    return source
+
+
 def position_payload(row: dict, t: T) -> dict:
     keys2 = ("value_eur", "cost_eur", "pnl_eur", "day_eur", "risk_eur")
     keys4 = ("price", "price_eur", "cost_trade", "stop_price")
@@ -269,6 +298,7 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
                 "ticker": tk, "name": inst.name or meta.get("name") or tk, "role": inst.role,
                 "in_portfolio": inst.in_portfolio, "in_watchlist": inst.in_watchlist,
                 "currency": meta.get("currency"), "sector": sector, "sector_name": t.sector(sector),
+                "sources": [depot_label(x, t) for x in inst.sources],
                 "has_data": a is not None, "position": position_payload(pos[tk], t) if tk in pos else None,
             }
             if a is not None:
@@ -288,8 +318,9 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
                 "lang": t.lang, "alert_lang": s.lang,
                 "data_source": s.data_source, "telegram": bool(core.notifier.configured),
                 "last_fetch": core.store.last_fetch(), "last_cycle": core.store.get_state("last_cycle"),
-                "warming": svc.warming, "benchmark": s.cfg["benchmark"].get("name"),
-                "benchmark_ticker": core.benchmark, "disclaimer": t("disclaimer"),
+                "warming": svc.warming, "benchmark": benchmark_payload(current_benchmark(s.cfg), t),
+                "disclaimer": t("disclaimer"), "version": __version__,
+                "desktop": getattr(api.state, "desktop", None) is not None,
                 "check_interval": s.cfg["schedule"]["check_interval_minutes"],
             },
             "depot": depot_payload(snap.view, s.cfg, t),
@@ -347,6 +378,8 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
             "sector": sector, "sector_name": t.sector(sector) if sector else None,
             "role": role, "tracked": inst is not None, "in_portfolio": bool(inst and inst.in_portfolio),
             "in_watchlist": bool(inst and inst.in_watchlist),
+            "sources": [depot_label(x, t) for x in (inst.sources if inst else [])],
+            "cockpit": bool(inst and COCKPIT in inst.sources),
             "last": fnum(last, 4), "prev_close": fnum(a.prev_close, 4), "day_pct": fnum(a.day_pct, 3),
             "day_abs": fnum(last - a.prev_close, 4) if a.prev_close else None, "date": a.date,
             "candles": candles, "volume": volume, "lines": lines,
@@ -444,6 +477,51 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
         svc.invalidate()
         return {"ticker": tk, "removed": True}
 
+    uploads_dir = core.settings.data_dir / "uploads"
+    profiles = core.settings.data_dir / "import_profiles.json"
+
+    def upload_file(upload_id: str, t: T) -> Path:
+        if not re.fullmatch(r"[0-9a-f]{32}", upload_id or ""):
+            raise HTTPException(400, t("e.upload_invalid"))
+        files = list(uploads_dir.glob(f"{upload_id}.*"))
+        if not files:
+            raise HTTPException(404, t("e.upload_gone"))
+        return files[0]
+
+    def parse_upload(path: Path, t: T, mapping: dict[str, str] | None = None):
+        try:
+            return parse_file(path, mapping=mapping, profiles=profiles)
+        except NeedsMapping:
+            raise
+        except ImportProblem as exc:
+            raise HTTPException(422, t(exc.key, **exc.params))
+        except Exception as exc:
+            log.exception("Import fehlgeschlagen")
+            raise HTTPException(422, t("e.upload_read", err=str(exc)[:200]))
+
+    def preview_payload(upload_id: str, filename: str, path: Path, t: T, mapping: dict[str, str] | None = None) -> dict:
+        try:
+            result = parse_upload(path, t, mapping)
+        except NeedsMapping as nm:
+            return {"upload_id": upload_id, "filename": filename, "needs_mapping": True, "fields": list(MAP_FIELDS),
+                    "columns": nm.columns, "sample": nm.sample, "mapping": nm.guess,
+                    "message": t("imp.needs_mapping")}
+        positions = []
+        for p in result.positions:
+            key = position_key(p)
+            ticker = p.get("ticker") or (core.resolver.resolve(p["isin"]) if p.get("isin") else None)
+            cands = core.resolver.candidates(p["isin"])[:6] if p.get("isin") else []
+            positions.append({**p, "key": key, "ticker": ticker or "",
+                              "candidates": [{"symbol": c["symbol"], "exchange": c.get("exchange"),
+                                              "name": c.get("name")} for c in cands]})
+        existing = {d["id"]: d["name"] for d in list_depots(core.settings)}
+        suggest = result.broker or "Import"
+        return {"upload_id": upload_id, "filename": filename, "needs_mapping": False, "kind": result.kind,
+                "broker": result.broker, "depot": suggest, "replaces": existing.get(depot_id(suggest)),
+                "depots": [{"id": k, "name": v} for k, v in existing.items() if k != COCKPIT],
+                "mapping": result.mapping, "warnings": [t.item(w) for w in result.warnings],
+                "skipped_rows": result.skipped_rows, "positions": positions}
+
     @api.post("/api/import/preview")
     async def import_preview(request: Request, file: UploadFile = File(...)) -> dict:
         t = tr(request)
@@ -451,46 +529,124 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
         if len(raw) > MAX_UPLOAD:
             raise HTTPException(413, t("e.upload_size"))
         suffix = Path(file.filename or "").suffix.lower()
-        if suffix not in (".csv", ".txt", ".xls", ".xlsx", ".html", ".htm"):
+        if suffix not in (".csv", ".txt", ".xls", ".xlsx", ".html", ".htm", ".xml", ".zip", ".portfolio"):
             raise HTTPException(400, t("e.upload_type"))
-        uploads = core.settings.data_dir / "uploads"
-        uploads.mkdir(parents=True, exist_ok=True)
+        uploads_dir.mkdir(parents=True, exist_ok=True)
         upload_id = uuid.uuid4().hex
-        path = uploads / f"{upload_id}{suffix}"
+        path = uploads_dir / f"{upload_id}{suffix}"
         path.write_bytes(raw)
         try:
-            result = parse_depotbestand(path)
-        except ImportProblem as exc:
+            return preview_payload(upload_id, file.filename or path.name, path, t)
+        except HTTPException:
             path.unlink(missing_ok=True)
-            raise HTTPException(422, t(exc.key, **exc.params))
-        except Exception as exc:
-            path.unlink(missing_ok=True)
-            raise HTTPException(422, t("e.upload_read", err=str(exc)))
-        positions = []
-        for p in result.positions:
-            cands = core.resolver.candidates(p["isin"])[:6]
-            positions.append({**p, "ticker": core.resolver.resolve(p["isin"]) or "",
-                              "candidates": [{"symbol": c["symbol"], "exchange": c.get("exchange"),
-                                              "name": c.get("name")} for c in cands]})
-        return {"upload_id": upload_id, "filename": file.filename, "mapping": result.column_mapping,
-                "warnings": [t.item(w) for w in result.warnings], "skipped_rows": result.skipped_rows,
-                "positions": positions}
+            raise
+
+    @api.post("/api/import/mapping")
+    def import_mapping(body: MappingIn, request: Request) -> dict:
+        t = tr(request)
+        path = upload_file(body.upload_id, t)
+        mapping = {k: v for k, v in body.mapping.items() if k in MAP_FIELDS and v}
+        out = preview_payload(body.upload_id, path.name, path, t, mapping)
+        if not out["needs_mapping"]:
+            from .portfolio.flatex import read_table
+            save_profile(profiles, [str(c).strip() for c in read_table(path).columns], mapping)
+        return out
 
     @api.post("/api/import/commit")
     def import_commit(body: CommitIn, request: Request) -> dict:
         t = tr(request)
-        if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
-            raise HTTPException(400, t("e.upload_invalid"))
-        files = list((core.settings.data_dir / "uploads").glob(f"{body.upload_id}.*"))
-        if not files:
-            raise HTTPException(404, t("e.upload_gone"))
-        result = parse_depotbestand(files[0])
-        manual = {isin: clean_ticker(tk, t) for isin, tk in body.tickers.items() if tk and tk.strip()}
-        positions, unresolved = write_import(core.settings, result, core.resolver, manual)
+        path = upload_file(body.upload_id, t)
+        try:
+            result = parse_upload(path, t, body.mapping)
+        except NeedsMapping:
+            raise HTTPException(422, t("imp.needs_mapping"))
+        manual = {key: clean_ticker(tk, t) for key, tk in body.tickers.items() if tk and tk.strip()}
+        positions, unresolved = write_import(core.settings, result, core.resolver, manual,
+                                             depot=body.depot, broker=result.broker)
+        path.unlink(missing_ok=True)
         core.reload()
         core.refresh_data([p["ticker"] for p in positions if p.get("ticker")])
         svc.invalidate()
-        return {"count": len(positions) - len(unresolved), "unresolved": unresolved}
+        return {"count": len(positions) - len(unresolved), "unresolved": unresolved,
+                "depot": (body.depot or result.broker or "Import")}
+
+    # ------------------------------------------------------------------ Depots und eigene Positionen
+    @api.get("/api/depots")
+    def depots(request: Request) -> dict:
+        t = tr(request)
+        return {"depots": [{**d, "name": depot_label(d["id"] if d["id"] == COCKPIT else d["name"], t)}
+                           for d in list_depots(core.settings)]}
+
+    @api.delete("/api/depots/{depot}")
+    def depot_delete(depot: str, request: Request) -> dict:
+        t = tr(request)
+        if not delete_depot(core.settings, depot):
+            raise HTTPException(404, t("e.depot_unknown"))
+        core.reload()
+        svc.invalidate()
+        return depots(request)
+
+    def position_from(body: PositionIn, t: T, old: dict | None = None) -> dict:
+        tk = clean_ticker(body.ticker, t)
+        if core.market.ohlcv(tk).empty:
+            data = core.provider.history([tk], period="1y").get(tk)
+            if data is None or data.empty:
+                raise HTTPException(404, t("e.watch_no_prices", t=tk))
+        ccy = (body.cost_currency or core.market.currency(tk) or "EUR").upper()
+        if not re.fullmatch(r"[A-Z]{3}", ccy):
+            raise HTTPException(422, t("e.pos_currency"))
+        pos = {"id": (old or {}).get("id"), "ticker": tk, "quantity": float(body.quantity),
+               "cost_price": float(body.cost_price) if body.cost_price is not None else None,
+               "cost_currency": ccy}
+        if body.name:
+            pos["name"] = body.name.strip()
+        return {k: v for k, v in pos.items() if v is not None}
+
+    @api.get("/api/positions")
+    def positions_list() -> dict:
+        return {"positions": load_cockpit_positions(core.settings)}
+
+    @api.post("/api/positions")
+    def position_add(body: PositionIn, request: Request) -> dict:
+        t = tr(request)
+        pos = position_from(body, t)
+        items = load_cockpit_positions(core.settings)
+        if any(p["ticker"] == pos["ticker"] for p in items):
+            raise HTTPException(409, t("e.pos_exists", t=pos["ticker"]))
+        items.append(pos)
+        save_cockpit_positions(core.settings, items)
+        core.reload()
+        core.refresh_data([pos["ticker"]])
+        svc.invalidate()
+        return {"positions": items, "position": pos}
+
+    @api.put("/api/positions/{pid}")
+    def position_edit(pid: str, body: PositionIn, request: Request) -> dict:
+        t = tr(request)
+        items = load_cockpit_positions(core.settings)
+        idx = next((i for i, p in enumerate(items) if p.get("id") == pid), None)
+        if idx is None:
+            raise HTTPException(404, t("e.pos_unknown"))
+        items[idx] = position_from(body, t, items[idx])
+        save_cockpit_positions(core.settings, items)
+        core.reload()
+        svc.invalidate()
+        return {"positions": items, "position": items[idx]}
+
+    @api.delete("/api/positions/{pid}")
+    def position_delete(pid: str, request: Request) -> dict:
+        t = tr(request)
+        items = load_cockpit_positions(core.settings)
+        rest = [p for p in items if p.get("id") != pid]
+        if len(rest) == len(items):
+            raise HTTPException(404, t("e.pos_unknown"))
+        save_cockpit_positions(core.settings, rest)
+        core.reload()
+        svc.invalidate()
+        return {"positions": rest}
+
+    from .web_settings import add_settings_routes
+    add_settings_routes(api, core, svc, tr, clean_ticker)
 
     # ------------------------------------------------------------------ UI
     api.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -501,6 +657,14 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
 
     @api.get("/healthz", include_in_schema=False)
     def health() -> dict:
+        return {"ok": True, "app": "portwatcher", "version": __version__}
+
+    @api.post("/api/app/quit", include_in_schema=False)
+    def quit_app(request: Request) -> dict:
+        desk = getattr(api.state, "desktop", None)
+        if desk is None:
+            raise HTTPException(404, tr(request)("e.not_desktop"))
+        threading.Timer(0.3, desk.stop).start()
         return {"ok": True}
 
     return api

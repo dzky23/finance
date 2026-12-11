@@ -40,6 +40,7 @@
           <svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg>
         </button>
         <div class="menu" id="menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-act="settings"><span data-i18n="menu.settings"></span></button>
           <button type="button" role="menuitem" data-act="import"><span data-i18n="menu.import"></span></button>
           <button type="button" role="menuitem" data-act="check"><span data-i18n="menu.check"></span> <span class="hint" data-i18n="menu.check.hint"></span></button>
           <button type="button" role="menuitem" data-act="report"><span data-i18n="menu.report"></span></button>
@@ -50,11 +51,13 @@
               <button type="button" data-theme="system" data-i18n="menu.theme.system"></button><button type="button" data-theme="light" data-i18n="menu.theme.light"></button><button type="button" data-theme="dark" data-i18n="menu.theme.dark"></button>
             </div>
           </div>
-          <div class="theme-row"><span data-i18n="menu.lang"></span>
+          <div class="theme-row" id="lang-row"><span data-i18n="menu.lang"></span>
             <div class="seg" id="lang-seg" role="group" data-i18n-attr="aria-label:menu.lang">
               <button type="button" data-lang="de" lang="de">Deutsch</button><button type="button" data-lang="en" lang="en">English</button>
             </div>
           </div>
+          <hr class="desktop-only" hidden>
+          <button type="button" role="menuitem" data-act="quit" class="desktop-only" hidden><span data-i18n="menu.quit"></span></button>
         </div>
       </div>
     </header>
@@ -109,6 +112,32 @@
       <div class="dlg-body" id="imp-body"></div>
       <div class="dlg-foot" id="imp-foot"></div>
     </div>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="set-title" class="wide">
+    <div class="dlg">
+      <div class="dlg-head">
+        <h2 id="set-title" data-i18n="set.title"></h2>
+        <button class="icon-btn" type="button" data-close data-i18n-attr="aria-label:close">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body" id="set-body"></div>
+      <div class="dlg-foot" id="set-foot"></div>
+    </div>
+  </dialog>
+
+  <dialog id="pos-dialog" aria-labelledby="pos-title" class="narrow">
+    <form class="dlg" id="pos-form" method="dialog">
+      <div class="dlg-head">
+        <h2 id="pos-title"></h2>
+        <button class="icon-btn" type="button" data-close data-i18n-attr="aria-label:close">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body" id="pos-body"></div>
+      <div class="dlg-foot" id="pos-foot"></div>
+    </form>
   </dialog>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>

@@ -18,8 +18,12 @@ schedule:
   daily_report_time: "22:30"     # Tagesreport (Wiener Zeit), nach US-Börsenschluss
   daily_report_weekdays: [mon, tue, wed, thu, fri]
 
+# Vergleichsindex für die Depotansicht. Am einfachsten im Cockpit wählen (Depot → Vergleich mit …);
+# die Wahl dort hat Vorrang vor diesem Eintrag. key: einer der Vorgaben aus portwatcher/benchmarks.py,
+# oder ticker + name für ein beliebiges Yahoo-Symbol.
 benchmark:
-  ticker: EUNL.DE                # iShares Core MSCI World, Xetra
+  key: msci_world
+  ticker: EUNL.DE                # iShares Core MSCI World, thesaurierend, Xetra
   name: MSCI World
 
 # ISIN -> Yahoo-Ticker: zuerst Heimatbörse laut ISIN-Land (US -> NASDAQ/NYSE,

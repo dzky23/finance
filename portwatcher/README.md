@@ -10,7 +10,7 @@
 ██║     ╚██████╔╝██║  ██║   ██║   ╚███╔███╔╝██║  ██║   ██║   ╚██████╗██║  ██║███████╗██║  ██║
 ╚═╝      ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚══╝╚══╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
 ▂▃▄▅▄▄▃▃▄▃▃▃▄▃▄▄▅▇▇▇▆▇▇▆▆▅▄▄▅▄▅▄▅▇▇█   ○ Drawdown  ◉ Concentration  ◉ Trend  ○ Score  ○ Stops
-                                           PortWatcher 0.3.0-alpha  ·  quiet until it matters
+                                           PortWatcher 0.4.0-alpha  ·  quiet until it matters
 ```
 
 ![PortWatcher intro](docs/en/intro.webp)
@@ -20,11 +20,11 @@ Part of [`finance`](../): small, honest tools for my own money.
 
 > [!WARNING]
 > **ALPHA for testers.** PortWatcher is work in progress. Some modules are not tested yet – above all
-> the live connections to Yahoo Finance and Telegram, a real flatex export and the Docker setup; see
-> [Test status](#test-status). Expect rough edges, check what it tells you, and please
-> [report what breaks](https://github.com/dzky23/finance/issues). The signals are no investment advice.
+> the live connections to Yahoo Finance and Telegram, real broker exports, the tray icon of the apps and
+> the Docker setup; see [Test status](#test-status). Expect rough edges, check what it tells you, and
+> please [report what breaks](https://github.com/dzky23/finance/issues). The signals are no investment advice.
 
-![status](https://img.shields.io/badge/status-ALPHA%20for%20testers-orange) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![runs on](https://img.shields.io/badge/runs%20on-Docker-2496ED) ![data](https://img.shields.io/badge/data-Yahoo%20Finance-6001D2) ![languages](https://img.shields.io/badge/languages-EN%20%7C%20DE-555)
+![status](https://img.shields.io/badge/status-ALPHA%20for%20testers-orange) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![runs on](https://img.shields.io/badge/runs%20on-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Docker-2496ED) ![data](https://img.shields.io/badge/data-Yahoo%20Finance-6001D2) ![languages](https://img.shields.io/badge/languages-EN%20%7C%20DE-555)
 
 ## Purpose
 
@@ -69,24 +69,28 @@ they are checked. Tests live in [`tests/`](tests).
 | REQ-11 | Keep the data source replaceable | `PriceProvider` in `data/providers.py` | `test_yfinance_provider_normalizes` |
 | REQ-12 | Show everything on one screen, light and dark, usable on a phone | `web.py`, `static/` | `test_ui_is_served`; layout checked by screenshots at 1600, 1440, 1280 and 390 px |
 | REQ-13 | Interface, alerts, daily report and command line in English and German, with one set of terms | `i18n.py`, `static/i18n.js`, [glossary](docs/GLOSSARY.md) | `test_catalog_has_both_languages_and_same_placeholders`, `test_ui_dictionary_complete`, `test_api_speaks_one_language`, `test_alerts_exist_in_both_languages`; every view checked in the browser in both languages |
+| REQ-14 | Compare the portfolio with a benchmark of choice, fairly | `benchmarks.py` – indices and accumulating ETFs in EUR, own symbols | `test_presets_are_complete_and_labelled`, `test_switch_benchmark_changes_state_and_report` |
+| REQ-15 | Import portfolios from any broker, several side by side | `portfolio/imports.py` – holdings lists, Trade Republic transactions, Portfolio Performance; column mapping; positions by hand | `test_trade_republic_transactions_add_up`, `test_portfolio_performance_relative_references`, `test_mapping_is_remembered_per_layout`, `test_two_depots_side_by_side_and_replace_one`, `test_cockpit_positions_crud` |
+| REQ-16 | Set everything up in the cockpit, no files to edit | `web_settings.py`, `usersettings.py` – Telegram, schedule, thresholds, benchmark, portfolios | `test_settings_validate_and_override_config`, `test_telegram_token_and_chat`, `test_worker_picks_up_new_schedule` |
+| REQ-17 | Usable by anyone: download, double-click, done | `desktop.py`, `packaging/`, GitHub Actions | apps for Windows, macOS and Linux built and started in CI on every push |
 
 ### What it deliberately does not do
 
 - **No trading.** It never places an order and has no access to the broker.
 - **No forecasts.** No price prediction, no machine learning on prices.
 - **No real-time ticks.** Daily candles, about 15 minutes delayed.
-- **No tax view.** Realised gains need the transaction history, which is not imported yet.
+- **No tax view.** Realised gains and taxes are not calculated, even when transactions are imported.
 - **No accounts.** One user, no login; the cockpit listens on `127.0.0.1` only.
 
 ### What you need
 
 | | Requirement | Notes |
 |---|---|---|
-| **Machine** | any 64-bit computer that runs Docker (x86-64 or ARM64) | measured: worker ≈ 90 MB RAM, web ≈ 110 MB RAM; image ≈ 0.5 GB on disk (estimate). ARM is untested. |
-| **Software** | Docker Engine with Compose v2 – or Python 3.12+ | tested with Python 3.13 |
+| **Computer** | Windows 10/11 (x64), macOS 13 or newer on Apple silicon, or Linux (x64) | the app needs no installation and no Python; about 80 MB download |
+| **Always on (optional)** | any machine with Docker – a NAS, a Raspberry Pi, a small server | for alerts around the clock; measured: worker ≈ 90 MB RAM, web ≈ 110 MB RAM. ARM is untested. |
 | **Network** | outbound HTTPS to Yahoo Finance and `api.telegram.org` | no inbound ports; demo mode works offline |
-| **Broker data** | a flatex holdings export (*Depotbestand*, CSV, XLS or XLSX) | optional: positions can also be typed into `config/portfolio.yaml` |
-| **Phone** | a Telegram account and a bot token | optional: without it, alerts appear in the cockpit only |
+| **Broker data** | an export of your broker, or a Portfolio Performance file | optional: positions can also be added by hand in the cockpit |
+| **Phone** | a Telegram account | optional: without it, alerts appear in the cockpit only |
 | **Browser** | a current Chrome, Edge, Firefox or Safari | designed for ≥ 1280 px wide; phones get a list and a detail view |
 
 ## The cockpit
@@ -132,52 +136,87 @@ PortWatcher speaks English and German, with the same terms everywhere; the
 | What | Language comes from | Default |
 |---|---|---|
 | **Cockpit** | **⋯ → Language**, remembered per browser | the browser language: German for `de-*`, English otherwise |
-| **Alerts, Telegram, daily report, command line** | `general.language` in `config/config.yaml`, or `PORTWATCHER_LANG` in `.env` | `de` |
+| **Alerts, Telegram, daily report, command line** | **⋯ → Settings**, or `general.language` in `config/config.yaml`; `PORTWATCHER_LANG` in `.env` wins | `de` |
 | **Alert history in the cockpit** | the cockpit language: every alert is written in both languages when it fires | – |
 
 Numbers follow the language: `1,234.56 · +3.2% · €12,345` in English, `1.234,56 · +3,2 % · 12.345 €` in
 German. Company names, symbols and flatex menu paths (*Depot → Depotbestand*) stay as they are.
 Configuration keys in the YAML files are the same in both languages.
 
-## Quick start
+## Download and start
+
+**Without installation (recommended):** download the file for your system from the
+[releases](https://github.com/dzky23/finance/releases), unpack it and start PortWatcher.
+
+| System | File | Start |
+|---|---|---|
+| Windows 10/11 | `PortWatcher-…-windows-x64.zip` | unzip, double-click `PortWatcher.exe` |
+| macOS 13+ (Apple silicon) | `PortWatcher-…-macos-arm64.zip` | unzip, open `PortWatcher.app` |
+| Linux (x64) | `PortWatcher-…-linux-x64.tar.gz` | unpack, run `PortWatcher/PortWatcher` |
+
+The cockpit opens in the browser. PortWatcher keeps checking while its icon sits next to the clock
+(macOS: in the menu bar): *Open cockpit*, *Check now*, *Start at login*, *Quit*. Everything else –
+Telegram, portfolios, benchmark, thresholds – is set up in the cockpit under **⋯ → Settings**.
+Data stays on the computer: `%APPDATA%\PortWatcher` on Windows, `~/Library/Application Support/PortWatcher`
+on macOS, `~/.local/share/portwatcher` on Linux. With `--data FOLDER` it lives elsewhere, for example on a USB stick.
+
+The apps are not signed. On the first start Windows shows *"Windows protected your PC"* → *More info* →
+*Run anyway*; macOS needs *System Settings → Privacy & Security → Open Anyway*.
+
+**Around the clock with Docker** – on a NAS, a Raspberry Pi or a server that never sleeps:
 
 ```bash
-cp .env.example .env              # add Telegram token and chat ID (see below)
+cp .env.example .env              # optional: Telegram can also be connected in the cockpit
 docker compose up -d --build      # starts worker + web
 open http://localhost:8501        # the cockpit
 ```
 
-To try it without internet and without a portfolio, set `PORTWATCHER_DATA_SOURCE=demo` in `.env`, then
-upload `tests/fixtures/flatex_depotbestand.csv` via **⋯ → Import holdings**.
-
-Without Docker:
+**With Python** (3.12+):
 
 ```bash
-pip install -r requirements.txt
-python -m portwatcher intro       # the banner above, in colour
-python -m portwatcher worker      # background service
-python -m portwatcher web         # cockpit on http://127.0.0.1:8501
+pip install -r requirements.txt pystray
+python -m portwatcher desktop     # everything in one: cockpit, checks, tray icon
+python -m portwatcher worker      # or separately: background service …
+python -m portwatcher web         # … and cockpit on http://127.0.0.1:8501
 ```
+
+To try it without internet and without a portfolio, set `PORTWATCHER_DATA_SOURCE=demo`, then upload
+`tests/fixtures/flatex_depotbestand.csv` via **⋯ → Import portfolio**.
 
 ## Telegram in two minutes
 
-1. Open **@BotFather** in Telegram, send `/newbot` and put the token into `.env` as `TELEGRAM_BOT_TOKEN`.
-2. Send any message to your new bot.
-3. Run `docker compose run --rm worker python -m portwatcher telegram-chat-id` and copy the printed line into `.env`.
-4. `docker compose up -d`, then **⋯ → Test Telegram** in the cockpit.
+In the cockpit under **⋯ → Settings → Telegram**:
 
-## Importing your holdings from flatex
+1. Open **@BotFather** in Telegram, send `/newbot`, paste the token and click *Check and save*.
+2. Send any message to your new bot, then click *Find chat*.
+3. *Send test message* – done.
 
-Export the list in flatex under **Depot → Depotbestand** and upload it via
-**⋯ → Import holdings**. The cockpit shows every position with the Yahoo symbol it found;
-fix a wrong or missing one right in the table. From the command line:
-`python -m portwatcher import-flatex export.csv`.
+With Docker, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` in `.env` still work and take precedence;
+`python -m portwatcher telegram-chat-id` prints the chat ID.
 
-The parser finds the header row by its **ISIN** column, recognises columns by synonyms
-(*Stück/Nominale, Bestand, Einstandskurs, Einstandswert …*), reads German number formats such as
-`1.234,56 EUR`, handles CSV in UTF-8 and Windows-1252, XLS, XLSX and HTML disguised as `.xls`,
-merges duplicate ISINs with a quantity-weighted cost price and derives a missing cost price
-from the cost value.
+## Importing your portfolio
+
+**⋯ → Import portfolio** takes the export of almost any broker. PortWatcher recognises the file, shows
+every position with the Yahoo symbol it found, and you fix a wrong or missing one right in the table.
+Each import is its own portfolio – flatex, Trade Republic and a bank account stand side by side, and
+the same holding in two of them is added up. A new import under the same name replaces only that portfolio.
+
+| Source | Export | What PortWatcher does |
+|---|---|---|
+| **flatex** | *Depot → Depotbestand → Export* (CSV, XLS, XLSX) | reads the holdings list |
+| **Trade Republic** | *Profile → Statements → Transaction export* (CSV) | adds up buys, sells, savings plans and splits into positions; dividends and cash bookings don't count |
+| **Portfolio Performance** | *File → Save as → XML* | reads all security accounts of the file, transfers between them cancel out; covers every bank Portfolio Performance can import |
+| **Any other broker** | a holdings list as CSV or Excel | recognises German and English column names; if it can't, you map the columns once and PortWatcher remembers the layout |
+| **By hand** | – | **+ Add position** in the portfolio view, or *Add to portfolio* on any holding |
+
+Cost prices from transactions are moving averages, as on Austrian broker statements; Portfolio
+Performance shows FIFO by default, so the figures can differ. From the command line:
+`python -m portwatcher import FILE --depot NAME`.
+
+The table reader finds the header row by a key column (**ISIN**, *Symbol*, *Ticker*, *WKN*), reads
+German and English numbers (`1.234,56 EUR`, `1,234.56`), handles CSV in UTF-8 and Windows-1252, XLS,
+XLSX and HTML disguised as `.xls`, merges duplicate ISINs with a quantity-weighted cost price and
+derives a missing cost price from the cost value.
 
 ISINs resolve to the home exchange of the issuer: US → NASDAQ/NYSE, DE → Xetra (`.DE`),
 AT → Vienna (`.VI`), IE/LU funds → Xetra. Permanent corrections go into `config/portfolio.yaml`:
@@ -189,21 +228,25 @@ overrides:
     stop: {type: trailing_percent, value: 12}
 ```
 
-An import replaces earlier imported positions only; manual positions in `config/portfolio.yaml` stay.
-
-> The parser is tested against reconstructed flatex exports, not a real one. If yours has other
-> columns, the import shows the mapping it detected.
+> The importers are tested against reconstructed exports and hand-made Portfolio Performance files,
+> not against real exports of your broker. If something looks wrong, the column mapping shows what was detected.
 
 ## Configuration
 
+Most of it is set in the cockpit under **⋯ → Settings**; those settings take precedence over
+`config/config.yaml`. Only what you change there is stored – everything else keeps coming from the file.
+
 | File | Contents |
 |---|---|
-| `config/config.yaml` | language of alerts and reports, check interval, report time, benchmark, indicator parameters, score weights, all alert rules |
+| `config/config.yaml` | defaults: language of alerts and reports, check interval, report time, benchmark, indicator parameters, score weights, all alert rules |
 | `config/watchlist.yaml` | watched holdings, price levels, per-stock alert overrides |
-| `config/portfolio.yaml` | manual positions; stops, levels and overrides for imported positions |
-| `.env` | Telegram token and chat ID, data source, optionally `PORTWATCHER_LANG` |
+| `config/portfolio.yaml` | positions kept in the file; stops, levels and overrides for imported positions |
+| `data/settings.json` | what you set in the cockpit, including the Telegram token (readable by you only) |
+| `data/imports/*.yaml`, `data/positions.yaml` | imported portfolios and positions added in the cockpit |
+| `.env` | optional: Telegram token and chat ID, data source, `PORTWATCHER_LANG` – these win over everything |
 
-Changes apply on the next check and the next reload of the cockpit. No restart needed.
+Changes apply on the next check and the next reload of the cockpit; the background service picks up a
+new interval or report time within a minute. No restart needed.
 
 ### Alerts
 
@@ -264,15 +307,30 @@ The weighted mean maps to 1–5 through fixed thresholds; weights and thresholds
 The indicators are checked against references: RSI and ATR follow Wilder and match TA-Lib; MACD and
 Bollinger match the `ta` library exactly.
 
+## Benchmark
+
+The portfolio view compares your portfolio with a benchmark of your choice – **Compared with** above the
+chart, or in the settings. Both lines start at the same value, and the benchmark is converted to EUR.
+
+| Group | Choices | Dividends |
+|---|---|---|
+| **ETF in EUR** (accumulating, Xetra) | MSCI World, FTSE All-World, MSCI ACWI, S&P 500, Nasdaq-100, Euro Stoxx 50 | included, after fund costs – the fair comparison |
+| **Total return index** | DAX | included |
+| **Price index** | ATX, Euro Stoxx 50, S&P 500, Nasdaq-100, Dow Jones, SMI, Nikkei 225 | not included – your portfolio looks slightly better than it is |
+| **Your own symbol** | any Yahoo symbol, e.g. `^FCHI` or `IWDA.AS` | depends on the symbol |
+
+The cockpit names the kind of benchmark below the performance table.
+
 ## Command line
 
 ```text
+python -m portwatcher desktop [--data DIR]  # everything in one, with tray icon (what the apps start)
 python -m portwatcher intro                 # banner and version
 python -m portwatcher web                   # cockpit
 python -m portwatcher worker                # background service
 python -m portwatcher run --all             # one check now, closed exchanges included
 python -m portwatcher report --no-send      # print the daily report
-python -m portwatcher import-flatex FILE    # import a holdings export
+python -m portwatcher import FILE           # import a portfolio (--depot NAME)
 python -m portwatcher resolve ISIN          # symbol candidates for an ISIN
 python -m portwatcher telegram-test
 python -m portwatcher telegram-chat-id
@@ -298,47 +356,61 @@ python -m portwatcher telegram-chat-id
 |---|---|
 | `data/` | price providers (Yahoo, demo) behind one interface; SQLite cache with one full download a day and 5-day updates in between; FX to EUR; exchange hours |
 | `analysis/` | indicators, support and resistance, signal events, the score |
-| `portfolio/` | flatex parser, ISIN resolver, portfolio model, stops, portfolio health and status lights |
+| `portfolio/` | importers (holdings lists, transactions, Portfolio Performance), ISIN resolver, portfolio model with several portfolios, stops, portfolio health and status lights |
 | `alerts/` | rule engine with de-duplication by day key and crossing state; Telegram |
 | `i18n.py` | every text the server writes, in German and English, with number formats; analysis and rules return keys and values, text is written only at the output |
-| `app.py`, `worker.py` | one check run and the daily report; scheduler for interval and report |
+| `app.py`, `worker.py` | one check run and the daily report; scheduler for interval and report, re-planned when the settings change |
+| `benchmarks.py`, `usersettings.py`, `web_settings.py` | benchmark choices; settings from the cockpit in `data/settings.json`; their API |
+| `desktop.py`, `packaging/` | the app without installation: web and checks in one process, tray icon, start at login; PyInstaller build plan |
 | `web.py`, `static/` | FastAPI with `/api/*` (docs at `/api/docs`, language via `X-Lang` header or `?lang=`) and the cockpit: plain HTML, CSS and JS, no build step, texts in `static/i18n.js`, charts by TradingView Lightweight Charts |
 
 Worker and web share one SQLite file in WAL mode. The cockpit reads what the worker wrote and
-refreshes every minute.
+refreshes every minute. The app (`desktop`) runs both in one process on `127.0.0.1`.
 
 ## Test status
 
-PortWatcher is an alpha. The automated tests (`python -m pytest tests`, 45 tests) run on demo prices
-without any network. This is what they cover – and what has not been tested yet.
+PortWatcher is an alpha. The automated tests (`python -m pytest tests`, 65 tests) run on demo prices
+without any network; on every push GitHub Actions also builds the apps for Windows, macOS and Linux and
+starts each of them once. This is what is covered – and what has not been tested yet.
 
 | Area | Covered by automated tests | Not tested yet |
 |---|---|---|
 | Indicators and score | SMA, EMA, RSI and ATR (Wilder, as TA-Lib), MACD, Bollinger, support and resistance, signals, score mapping | – |
 | Price data | demo prices; reading Yahoo responses from prepared data, including a gap at one exchange | live Yahoo Finance over days and weeks, throttling, holidays |
 | ISIN → symbol | home-exchange rules, with prepared search results | live Yahoo search |
-| Currency | conversion to EUR with demo rates | live exchange rates |
+| Currency | conversion to EUR with demo rates, indices in USD, CHF, JPY | live exchange rates |
+| Benchmark | every choice resolves, switching changes portfolio view and daily report, own symbols | live data of the indices and ETFs |
 | flatex import | reconstructed exports (CSV, XLSX, HTML saved as `.xls`), German numbers, column synonyms | a real flatex export |
+| Trade Republic import | a reconstructed transaction export: buys, savings plans, sells, split, dividends and cash bookings skipped | a real export; mergers and ISIN changes |
+| Portfolio Performance import | hand-made files in both reference styles, transfers, zipped XML; checked once against sample files of the Portfolio Performance project | real, large files; encrypted and binary files are refused with a hint |
+| Other brokers | English holdings list, column mapping remembered per layout | real exports of other brokers |
+| Several portfolios, positions by hand | side by side, added up, replaced by name, add/edit/remove in the cockpit | – |
+| Settings | validation, precedence over `config.yaml`, `.env` wins, re-planning of the background service | – |
 | Alert rules | price levels once per crossing, no duplicates in a second run, texts in both languages | score change, stop hit/near and drawdown alerts have no dedicated tests |
 | Stops | – | Chandelier ratchet, trailing, percent and fixed stops have no dedicated tests |
-| Telegram | message text, bundling and daily report, sent to a stand-in | sending through a real bot |
-| Background service | check and daily report get scheduled | long runs over real trading days |
-| Cockpit and API | every endpoint in demo mode, both languages; layout in Chromium at 1600, 1440, 1280 and 390 px | Firefox, Safari, real phones |
+| Telegram | message text, bundling, daily report; connecting with token and chat, all against stand-ins | sending through a real bot |
+| Background service | scheduling, picking up a new schedule | long runs over real trading days |
+| Cockpit and API | every endpoint in demo mode, both languages; layout in Chromium at 1600, 1440, 1280, 390 and 360 px | Firefox, Safari, real phones |
+| Apps without installation | built and started headless on Windows, macOS and Linux in CI; Linux build started by hand | tray icon, start at login, first-start warnings, double-click on a real computer; Intel Macs |
 | Docker | – | building the image and `docker compose up` |
-| ARM | – | everything |
+| ARM | – | everything except the macOS app build |
 
 ## Known limits
 
 - **yfinance** is an unofficial interface. Prices are about 15 minutes late and Yahoo may throttle; the cache keeps requests low.
+- **Alerts need a running computer.** The app checks only while it runs; for alerts around the clock use Docker on an always-on device.
+- **The apps are not signed**, so Windows and macOS warn on the first start. There is no build for Intel Macs yet.
+- **On Linux** the tray icon needs a desktop with a tray (on GNOME an AppIndicator extension); without it, quit via **⋯ → Quit PortWatcher**.
 - **Holidays** are not modelled. On those days simply no new prices arrive.
-- **The portfolio history** is rebuilt with today's quantities; past buys and sells need the transaction import.
+- **The portfolio history** is rebuilt with today's quantities, also after a transaction import.
+- **Cost prices from transactions** are moving averages; corporate actions other than splits (mergers, ISIN changes) are approximated.
 - **Volume confirmation** of breakouts is unreliable during the session, because the day's volume is not complete yet.
 - **Alerts from version 0.2.0** exist in one language only; the cockpit says so below the list.
 - **Log messages, code comments and the comments in the YAML files** are in German.
 
 ## Roadmap
 
-Transaction import from flatex (*Depotumsätze*) for realised gains and a true performance history ·
+Signed apps and a build for Intel Macs · a true performance history from imported transactions ·
 holiday calendars per exchange · a second data source (Twelve Data or IBKR) · market-bubble monitor
 for the MSCI World on a one-to-three-year horizon as a module · login for access from outside the
 home network.
@@ -351,6 +423,7 @@ python -m pytest tests
 ```
 
 The language tests need Node.js to read `static/i18n.js`; without it they are skipped.
+To build the app yourself: `pip install pyinstaller pystray` and `pyinstaller packaging/portwatcher.spec`.
 
 ## License
 

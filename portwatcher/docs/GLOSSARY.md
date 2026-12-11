@@ -20,7 +20,12 @@ Anyone changing or adding texts sticks to this table; the texts themselves live 
 | Wert | Holding | eine Aktie oder ein ETF in Liste oder Tabelle · a stock or ETF in a list or table |
 | Position | Position | ein Wert im Depot mit Stückzahl und Einstand · a holding in the portfolio, with quantity and cost |
 | Depotbestand | Holdings export | der flatex-Export *Depot → Depotbestand* · the flatex export *Depot → Depotbestand* |
-| Depotbestand importieren | Import holdings | Menüpunkt und Dialog für den Import · menu item and dialog for the import |
+| Depot importieren | Import portfolio | Menüpunkt und Dialog für den Import · menu item and dialog for the import |
+| Bestandsliste | Holdings list | Export mit Stück und Einstand je Wert · export with quantity and cost per holding |
+| Buchungen | Transactions | Käufe, Verkäufe, Sparpläne, Splits – zu Positionen zusammengerechnet · buys, sells, savings plans, splits – added up into positions |
+| Spaltenzuordnung | Column mapping | welche Spalte welches Feld ist; gemerkt je Dateiaufbau · which column is which field; remembered per layout |
+| Im Cockpit angelegt | Added in the cockpit | Depot für Positionen von Hand · portfolio for positions added by hand |
+| Gleitender Durchschnitt | Moving average | Einstand aus Buchungen, wie auf österreichischen Depotauszügen · cost from transactions, as on Austrian statements |
 | Symbol | Symbol | Yahoo-Kürzel wie `SAP.DE` · Yahoo ticker such as `SAP.DE` |
 | Stück | Quantity (Qty) | Anzahl der Anteile · number of shares |
 | Einstand, Einstandskurs | Cost, cost price | durchschnittlicher Kaufkurs · average purchase price |
@@ -31,7 +36,10 @@ Anyone changing or adding texts sticks to this table; the texts themselves live 
 | Seit Einstand | Since purchase | Gewinn/Verlust seit dem Kauf · gain/loss since purchase |
 | Gewicht | Weight | Anteil am Depotwert · share of the portfolio value |
 | Tagesbewegung | Daily move | Veränderung gegenüber dem Vortagesschluss · change against the previous close |
-| Benchmark | Benchmark | Vergleichsindex, Standard MSCI World · comparison index, MSCI World by default |
+| Vergleichsindex | Benchmark | im Cockpit wählbar, Standard MSCI World · selectable in the cockpit, MSCI World by default |
+| Kursindex | Price index | ohne Dividenden, z. B. S&P 500, ATX · without dividends, e.g. S&P 500, ATX |
+| Performanceindex | Total return index | mit Dividenden, z. B. DAX · dividends included, e.g. DAX |
+| thesaurierender ETF | Accumulating ETF | legt Dividenden wieder an – der faire Vergleich · reinvests dividends – the fair comparison |
 | Sektor | Sector | Branche laut Yahoo · industry sector according to Yahoo |
 
 ## Zustand und Risiko · State and risk
@@ -93,6 +101,11 @@ Anyone changing or adding texts sticks to this table; the texts themselves live 
 | Kurse aktualisieren | Update prices | Kurse neu laden, ohne Alerts · reload prices, no alerts |
 | Darstellung: System · Hell · Dunkel | Appearance: System · Light · Dark | Farbschema · colour scheme |
 | Sprache | Language | Sprache des Cockpits · language of the cockpit |
+| Einstellungen | Settings | Telegram, Alerts, Schwellen, Vergleichsindex, Depots · Telegram, alerts, thresholds, benchmark, portfolios |
+| Schwelle | Threshold | Wert, ab dem ein Alert kommt · value at which an alert fires |
+| Symbol neben der Uhr | Tray icon | beim Programm ohne Installation; unter macOS in der Menüleiste · in the app without installation; on macOS in the menu bar |
+| Beim Anmelden starten | Start at login | Programm startet mit dem Rechner · the app starts with the computer |
+| PortWatcher beenden | Quit PortWatcher | Programm und Hintergrundprüfung stoppen · stops the app and the background checks |
 | Demo-Daten | Demo data | synthetische Kurse ohne Internet · synthetic prices, offline |
 | Stand | As of | Zeitpunkt der Daten · time of the data |
 | Seit Jahresbeginn | Year to date | Zeitraum ab 1. Jänner · period since 1 January |

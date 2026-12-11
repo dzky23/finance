@@ -23,7 +23,7 @@ DEFAULTS: dict[str, Any] = {
         "daily_report_time": "22:30",
         "daily_report_weekdays": ["mon", "tue", "wed", "thu", "fri"],
     },
-    "benchmark": {"ticker": "EUNL.DE", "name": "MSCI World"},
+    "benchmark": {"key": "msci_world", "ticker": "EUNL.DE", "name": "MSCI World"},
     "isin_resolution": {"prefer_home_market": True, "fallback_exchanges": ["GER", "VIE", "NMS", "NYQ", "FRA"]},
     "indicators": {
         "sma": [20, 50, 200],
@@ -87,6 +87,9 @@ class Settings:
     portfolio_overrides: list[dict] = field(default_factory=list)
     telegram_token: str | None = None
     telegram_chat_id: str | None = None
+    user: dict = field(default_factory=dict)          # Einstellungen aus dem Cockpit (data/settings.json)
+    env_lang: bool = False                            # Sprache per PORTWATCHER_LANG festgelegt
+    env_telegram: bool = False                        # Telegram per .env festgelegt
 
     @property
     def data_source(self) -> str:
@@ -125,9 +128,17 @@ def load_settings(config_dir: str | Path | None = None, data_dir: str | Path | N
     data_dir = Path(data_dir or os.environ.get("PORTWATCHER_DATA_DIR") or root / "data")
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    cfg = deep_merge(DEFAULTS, _read_yaml(config_dir / "config.yaml"))
+    from . import usersettings
+    user = usersettings.load(data_dir)
+    file_cfg = _read_yaml(config_dir / "config.yaml")
+    # Alte config.yaml ohne "key": der Schlüssel aus den Vorgaben darf dann nicht stehen bleiben
+    if isinstance(file_cfg.get("benchmark"), dict) and "key" not in file_cfg["benchmark"]:
+        file_cfg["benchmark"] = {"key": None, **file_cfg["benchmark"]}
+    cfg = deep_merge(deep_merge(DEFAULTS, file_cfg), user.get("config") or {})
     watch = _read_yaml(config_dir / "watchlist.yaml").get("watchlist") or []
     port = _read_yaml(config_dir / "portfolio.yaml")
+    tg = user.get("telegram") or {}
+    env_token, env_chat = os.environ.get("TELEGRAM_BOT_TOKEN") or None, os.environ.get("TELEGRAM_CHAT_ID") or None
 
     return Settings(
         config_dir=config_dir,
@@ -136,6 +147,9 @@ def load_settings(config_dir: str | Path | None = None, data_dir: str | Path | N
         watchlist=[w for w in watch if isinstance(w, dict)],
         portfolio_manual=[p for p in (port.get("positions") or []) if isinstance(p, dict)],
         portfolio_overrides=[o for o in (port.get("overrides") or []) if isinstance(o, dict)],
-        telegram_token=os.environ.get("TELEGRAM_BOT_TOKEN") or None,
-        telegram_chat_id=os.environ.get("TELEGRAM_CHAT_ID") or None,
+        telegram_token=env_token or tg.get("token") or None,
+        telegram_chat_id=env_chat or (str(tg["chat_id"]) if tg.get("chat_id") else None),
+        user=user,
+        env_lang=bool(os.environ.get("PORTWATCHER_LANG")),
+        env_telegram=bool(env_token),
     )
