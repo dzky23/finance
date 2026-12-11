@@ -1,9 +1,14 @@
 """Web-Oberfläche: JSON-API über dem Kern und die statische Cockpit-UI.
 
 Start:  python -m portwatcher web     (http://127.0.0.1:8501)
+
+Sprache: Jede Anfrage darf `?lang=de|en` oder den Header `X-Lang` mitgeben; alle
+Texte der Antwort (Gründe, Hinweise, Fehler) kommen dann in dieser Sprache.
+Ohne Angabe gilt `general.language` aus config.yaml.
 """
 from __future__ import annotations
 
+import json
 import logging
 import math
 import re
@@ -16,17 +21,18 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .analysis.analyze import Analysis, analyze
-from .analysis.scoring import CATEGORY_LABELS, role_hint
-from .analysis.signals import SHORT_LABELS, event_history
-from .app import DISCLAIMER, App
-from .portfolio.flatex import parse_depotbestand
-from .portfolio.health import PortfolioView
+from .analysis.scoring import CATEGORIES, advice_key, reason_text
+from .analysis.signals import event_history
+from .app import App
+from .i18n import T
+from .portfolio.flatex import ImportProblem, parse_depotbestand
+from .portfolio.health import PortfolioView, hint_text
 from .portfolio.model import Instrument, append_to_watchlist, remove_from_watchlist, write_import
 
 log = logging.getLogger(__name__)
@@ -34,13 +40,13 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-=^]{0,19}$")
 MAX_UPLOAD = 5 * 1024 * 1024
 
-# Kontrollleuchten des Depots: Schlüssel, Beschriftung, Hinweis-Arten
+# Kontrollleuchten des Depots: Schlüssel und die Hinweis-Arten, die sie zusammenfassen
 LAMPS = [
-    ("drawdown", "Drawdown", ("drawdown", "performance")),
-    ("concentration", "Klumpen", ("concentration",)),
-    ("trend", "Trend", ("trend",)),
-    ("score", "Score", ("score",)),
-    ("stop", "Stops", ("stop",)),
+    ("drawdown", ("drawdown", "performance")),
+    ("concentration", ("concentration",)),
+    ("trend", ("trend",)),
+    ("score", ("score",)),
+    ("stop", ("stop",)),
 ]
 LEVEL_RANK = {"ok": 0, "info": 1, "warn": 2}
 
@@ -75,11 +81,11 @@ def series_points(s: pd.Series, nd: int = 4) -> list[dict]:
     return [{"time": t.strftime("%Y-%m-%d"), "value": round(float(v), nd)} for t, v in s.items()]
 
 
-def clean_ticker(raw: str) -> str:
-    t = (raw or "").strip().upper()
-    if not TICKER_RE.match(t):
-        raise HTTPException(400, f"„{raw}“ ist kein gültiges Symbol. Beispiele: NVDA, SAP.DE, VER.VI.")
-    return t
+def clean_ticker(raw: str, t: T) -> str:
+    tk = (raw or "").strip().upper()
+    if not TICKER_RE.match(tk):
+        raise HTTPException(400, t("e.bad_ticker", raw=raw))
+    return tk
 
 
 # ---------------------------------------------------------------------------
@@ -146,24 +152,53 @@ class Service:
 # ---------------------------------------------------------------------------
 # Aufbereitung
 # ---------------------------------------------------------------------------
-def lamps_from_hints(hints: list[dict]) -> list[dict]:
-    out = []
-    for key, label, kinds in LAMPS:
-        hs = [h for h in hints if h.get("kind") in kinds]
-        level = max((h["level"] for h in hs), key=LEVEL_RANK.get, default="ok")
-        out.append({"key": key, "label": label, "level": level,
-                    "hints": [{"level": h["level"], "text": h["text"], "tickers": h["tickers"]} for h in hs]})
+def alert_text(r: dict, lang: str) -> tuple[str, str, bool]:
+    """Titel und Text eines gespeicherten Alerts in der gewünschten Sprache.
+
+    Liefert zusätzlich, ob die Sprache vorhanden war (alte Alerts gibt es nur in einer).
+    """
+    raw = r.get("texts")
+    if isinstance(raw, str) and raw:
+        try:
+            texts = json.loads(raw)
+            if lang in texts:
+                title, message = texts[lang]
+                return title, message, True
+        except (ValueError, TypeError):
+            pass
+    return r["title"], r["message"], False
+
+
+def alert_payload(r: dict, t: T, full: bool = True) -> dict:
+    title, message, ok = alert_text(r, t.lang)
+    out = {"ts": r["ts"].isoformat(), "severity": r["severity"], "title": title, "message": message,
+           "translated": ok}
+    if full:
+        out.update({"id": int(r["id"]), "ticker": r["ticker"], "rule": r["rule"], "sent": bool(r["sent"])})
     return out
 
 
-def depot_payload(view: PortfolioView, cfg: dict) -> dict | None:
+def hint_payload(h: dict, t: T) -> dict:
+    return {"level": h["level"], "kind": h["kind"], "tickers": h["tickers"], "text": hint_text(h, t)}
+
+
+def lamps_from_hints(hints: list[dict], t: T) -> list[dict]:
+    out = []
+    for key, kinds in LAMPS:
+        hs = [h for h in hints if h.get("kind") in kinds]
+        level = max((h["level"] for h in hs), key=LEVEL_RANK.get, default="ok")
+        out.append({"key": key, "label": t(f"lamp.{key}"), "level": level, "hints": [hint_payload(h, t) for h in hs]})
+    return out
+
+
+def depot_payload(view: PortfolioView, cfg: dict, t: T) -> dict | None:
     if view.empty:
         return None
     pc = cfg["alerts"]["portfolio"]
     series = []
     if not view.series.empty:
-        for t, row in view.series.iterrows():
-            series.append({"time": t.strftime("%Y-%m-%d"), "value": fnum(row["value"], 2),
+        for d, row in view.series.iterrows():
+            series.append({"time": d.strftime("%Y-%m-%d"), "value": fnum(row["value"], 2),
                            "benchmark": fnum(row.get("benchmark"), 2)})
     return {
         "total_value": fnum(view.total_value, 2),
@@ -176,17 +211,18 @@ def depot_payload(view: PortfolioView, cfg: dict) -> dict | None:
         "max_drawdown_1y": fnum(view.max_drawdown_1y, 3),
         "total_risk": fnum(view.total_risk, 2),
         "risk_pct": fnum(view.total_risk / view.total_value * 100, 3) if view.total_risk and view.total_value else None,
-        "perf": [{"label": k, "value": fnum(p, 3), "benchmark": fnum(b, 3)} for k, (p, b) in view.perf.items()],
-        "sectors": [{"name": n, "pct": fnum(w, 3)} for n, w in view.sector_weights.items()],
-        "hints": [{"level": h["level"], "text": h["text"], "tickers": h["tickers"], "kind": h["kind"]} for h in view.hints],
-        "lamps": lamps_from_hints(view.hints),
+        "perf": [{"key": k, "label": t(f"perf.{k}"), "value": fnum(p, 3), "benchmark": fnum(b, 3)}
+                 for k, (p, b) in view.perf.items()],
+        "sectors": [{"key": n, "name": t.sector(n), "pct": fnum(w, 3)} for n, w in view.sector_weights.items()],
+        "hints": [hint_payload(h, t) for h in view.hints],
+        "lamps": lamps_from_hints(view.hints, t),
         "limits": {"position": pc["max_position_weight_pct"], "sector": pc["max_sector_weight_pct"],
                    "drawdown": pc["max_drawdown_pct"], "etf_exempt": pc.get("position_limit_ignores_etfs", True)},
         "series": series,
     }
 
 
-def position_payload(row: dict) -> dict:
+def position_payload(row: dict, t: T) -> dict:
     keys2 = ("value_eur", "cost_eur", "pnl_eur", "day_eur", "risk_eur")
     keys4 = ("price", "price_eur", "cost_trade", "stop_price")
     out = {k: fnum(row.get(k), 2) for k in keys2}
@@ -194,7 +230,8 @@ def position_payload(row: dict) -> dict:
     out.update({
         "quantity": fnum(row.get("quantity"), 6), "pnl_pct": fnum(row.get("pnl_pct"), 3),
         "weight_pct": fnum(row.get("weight_pct"), 3), "stop_dist_pct": fnum(row.get("stop_dist_pct"), 3),
-        "stop_desc": row.get("stop_desc"), "above_sma200": row.get("above_sma200"),
+        "stop_desc": t(row["stop_desc_key"], **(row.get("stop_desc_params") or {})) if row.get("stop_desc_key") else None,
+        "above_sma200": row.get("above_sma200"),
     })
     return out
 
@@ -213,67 +250,72 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
     api.state.core = core
     api.state.svc = svc
 
+    def tr(request: Request) -> T:
+        return T(request.query_params.get("lang") or request.headers.get("x-lang") or core.settings.lang)
+
     # ------------------------------------------------------------------ Lesen
     @api.get("/api/state")
-    def state() -> dict:
+    def state(request: Request) -> dict:
+        t = tr(request)
         snap = svc.snapshot()
         s = core.settings
         pos = {r["ticker"]: r for r in snap.view.positions.to_dict("records")} if not snap.view.empty else {}
         items = []
-        for t, inst in snap.instruments.items():
-            a = snap.analyses.get(t)
-            meta = core.market.meta(t)
+        for tk, inst in snap.instruments.items():
+            a = snap.analyses.get(tk)
+            meta = core.market.meta(tk)
+            sector = inst.sector or meta.get("sector")
             item = {
-                "ticker": t, "name": inst.name or meta.get("name") or t, "role": inst.role,
+                "ticker": tk, "name": inst.name or meta.get("name") or tk, "role": inst.role,
                 "in_portfolio": inst.in_portfolio, "in_watchlist": inst.in_watchlist,
-                "currency": meta.get("currency"), "sector": inst.sector or meta.get("sector"),
-                "has_data": a is not None, "position": position_payload(pos[t]) if t in pos else None,
+                "currency": meta.get("currency"), "sector": sector, "sector_name": t.sector(sector),
+                "has_data": a is not None, "position": position_payload(pos[tk], t) if tk in pos else None,
             }
             if a is not None:
                 closes = a.ind["close"].tail(90)
                 item.update({
                     "last": fnum(a.last, 4), "day_pct": fnum(a.day_pct, 3),
                     "day_abs": fnum(a.last - a.prev_close, 4) if a.prev_close else None,
-                    "date": a.date, "score": a.score.score, "score_label": a.score.label,
-                    "hint": role_hint(a.score.score, inst.role),
+                    "date": a.date, "score": a.score.score, "score_label": t(a.score.label_key),
+                    "advice": t(advice_key(a.score.score, inst.role)),
                     "spark": [round(float(v), 4) for v in closes],
-                    "events": [{"code": e.code, "short": SHORT_LABELS.get(e.code, e.code), "direction": e.direction}
-                               for e in a.events],
+                    "events": [e.as_dict(t) for e in a.events],
                 })
             items.append(item)
         since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
         return {
             "meta": {
+                "lang": t.lang, "alert_lang": s.lang,
                 "data_source": s.data_source, "telegram": bool(core.notifier.configured),
                 "last_fetch": core.store.last_fetch(), "last_cycle": core.store.get_state("last_cycle"),
                 "warming": svc.warming, "benchmark": s.cfg["benchmark"].get("name"),
-                "benchmark_ticker": core.benchmark, "disclaimer": DISCLAIMER,
+                "benchmark_ticker": core.benchmark, "disclaimer": t("disclaimer"),
                 "check_interval": s.cfg["schedule"]["check_interval_minutes"],
             },
-            "depot": depot_payload(snap.view, s.cfg),
+            "depot": depot_payload(snap.view, s.cfg, t),
             "instruments": items,
             "alerts_24h": len(core.store.list_alerts(since_iso=since)),
         }
 
     @api.get("/api/instrument/{ticker}")
-    def instrument(ticker: str) -> dict:
-        t = clean_ticker(ticker)
+    def instrument(ticker: str, request: Request) -> dict:
+        t = tr(request)
+        tk = clean_ticker(ticker, t)
         snap = svc.snapshot()
-        a = snap.analyses.get(t)
-        inst = snap.instruments.get(t)
+        a = snap.analyses.get(tk)
+        inst = snap.instruments.get(tk)
         if a is None:
-            df = core.market.ohlcv(t)
+            df = core.market.ohlcv(tk)
             if df.empty:
                 try:
-                    core.refresh_data([t])
+                    core.refresh_data([tk])
                 except Exception as exc:
-                    log.warning("Abruf %s fehlgeschlagen: %s", t, exc)
-                df = core.market.ohlcv(t)
-            a = analyze(t, df, core.settings.cfg)
+                    log.warning("Abruf %s fehlgeschlagen: %s", tk, exc)
+                df = core.market.ohlcv(tk)
+            a = analyze(tk, df, core.settings.cfg)
             if a is None:
-                raise HTTPException(404, f"Für {t} gibt es keine oder zu wenige Kursdaten. Stimmt das Symbol? "
-                                         "Europäische Börsen brauchen ein Suffix, z.B. SAP.DE oder VER.VI.")
-        meta = core.market.meta(t)
+                raise HTTPException(404, t("e.no_data", t=tk))
+        meta = core.market.meta(tk)
         icfg = core.settings.cfg["indicators"]
         ind = a.ind
         days = ind.index.strftime("%Y-%m-%d")
@@ -285,8 +327,8 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
         lines = {c: series_points(ind[c]) for c in ("sma_20", "sma_50", "sma_200", "ema_20", "bb_upper", "bb_lower")
                  if c in ind}
         ev = event_history(ind, icfg)
-        events = [{"time": r["date"].strftime("%Y-%m-%d"), "code": r["code"], "label": r["label"],
-                   "short": SHORT_LABELS.get(r["code"], r["code"]), "direction": int(r["direction"])}
+        events = [{"time": r["date"].strftime("%Y-%m-%d"), "code": r["code"],
+                   "label": t(f"sig.{r['code']}", **r["params"]), "direction": int(r["direction"])}
                   for _, r in ev.iterrows()]
         sup, res = a.nearest()
         last = a.last
@@ -294,13 +336,15 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
         role = inst.role if inst else "watchlist"
         position = None
         if inst and inst.in_portfolio and not snap.view.empty:
-            rows = snap.view.positions[snap.view.positions["ticker"] == t].to_dict("records")
-            position = position_payload(rows[0]) if rows else None
-        alerts = core.store.list_alerts(limit=12, ticker=t)
+            rows = snap.view.positions[snap.view.positions["ticker"] == tk].to_dict("records")
+            position = position_payload(rows[0], t) if rows else None
+        alerts = core.store.list_alerts(limit=12, ticker=tk)
+        sector = (inst.sector if inst else None) or meta.get("sector")
+        reasons = [{"category": r["category"], "sign": r["sign"], "text": reason_text(r, t)} for r in a.score.reasons]
         return {
-            "ticker": t, "name": (inst.name if inst else None) or meta.get("name") or t,
+            "ticker": tk, "name": (inst.name if inst else None) or meta.get("name") or tk,
             "currency": meta.get("currency"), "exchange": meta.get("exchange"),
-            "sector": (inst.sector if inst else None) or meta.get("sector"),
+            "sector": sector, "sector_name": t.sector(sector) if sector else None,
             "role": role, "tracked": inst is not None, "in_portfolio": bool(inst and inst.in_portfolio),
             "in_watchlist": bool(inst and inst.in_watchlist),
             "last": fnum(last, 4), "prev_close": fnum(a.prev_close, 4), "day_pct": fnum(a.day_pct, 3),
@@ -312,9 +356,15 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
             "user_levels": [{"side": side, "price": float(lv[side]), "note": lv.get("note")}
                             for lv in (inst.levels if inst else []) for side in ("below", "above") if side in lv],
             "events": events,
-            "today_events": [e.as_dict() for e in a.events],
-            "score": {**a.score.as_dict(), "hint": role_hint(a.score.score, role),
-                      "categories": CATEGORY_LABELS, "weights": core.settings.cfg["scoring"]["weights"]},
+            "today_events": [e.as_dict(t) for e in a.events],
+            "score": {
+                "score": a.score.score, "raw": round(a.score.raw, 3), "label": t(a.score.label_key),
+                "advice": t(advice_key(a.score.score, role)),
+                "components": {k: round(v, 3) for k, v in a.score.components.items()},
+                "reasons": reasons,
+                "categories": {k: t(f"cat.{k}") for k in (*CATEGORIES, "events")},
+                "weights": core.settings.cfg["scoring"]["weights"],
+            },
             "nearest": {
                 "support": {"price": fnum(sup.price, 4), "dist_pct": fnum((sup.price / last - 1) * 100, 3),
                             "touches": sup.touches} if sup else None,
@@ -329,20 +379,18 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
                 if "sma_200" in ind and pd.notna(ind["sma_200"].iloc[-1]) else None,
             },
             "position": position,
-            "alerts": [{"ts": r["ts"].isoformat(), "severity": r["severity"], "title": r["title"],
-                        "message": r["message"]} for r in alerts.to_dict("records")] if not alerts.empty else [],
+            "alerts": [alert_payload(r, t, full=False) for r in alerts.to_dict("records")] if not alerts.empty else [],
             "rsi_bounds": [icfg["rsi_oversold"], icfg["rsi_overbought"]],
         }
 
     @api.get("/api/alerts")
-    def alerts(days: int = 7, ticker: str | None = None, limit: int = 300) -> dict:
+    def alerts(request: Request, days: int = 7, ticker: str | None = None, limit: int = 300) -> dict:
+        t = tr(request)
         since = (datetime.now(timezone.utc) - timedelta(days=max(1, min(days, 365)))).isoformat()
         df = core.store.list_alerts(limit=max(1, min(limit, 2000)), since_iso=since,
-                                    ticker=clean_ticker(ticker) if ticker else None)
+                                    ticker=clean_ticker(ticker, t) if ticker else None)
         rows = [] if df.empty else df.to_dict("records")
-        return {"alerts": [{"id": int(r["id"]), "ts": r["ts"].isoformat(), "ticker": r["ticker"], "rule": r["rule"],
-                            "severity": r["severity"], "title": r["title"], "message": r["message"],
-                            "sent": bool(r["sent"])} for r in rows]}
+        return {"alerts": [alert_payload(r, t) for r in rows]}
 
     # ------------------------------------------------------------------ Aktionen
     @api.post("/api/refresh")
@@ -353,11 +401,13 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
         return {"ok": True, "last_fetch": core.store.last_fetch()}
 
     @api.post("/api/check")
-    def check() -> dict:
+    def check(request: Request) -> dict:
+        t = tr(request)
         res = core.run_cycle(only_open=False, send=True)
         svc.invalidate()
         return {"checked": len(res.checked), "new": len(res.alerts), "telegram": bool(core.notifier.configured),
-                "alerts": [{"severity": a.severity, "title": a.title} for a in res.alerts]}
+                "alerts": [{"severity": a.severity, "title": (a.texts.get(t.lang) or [a.title])[0]}
+                           for a in res.alerts]}
 
     @api.post("/api/report")
     def report() -> dict:
@@ -369,39 +419,40 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
     def telegram_test() -> dict:
         if not core.notifier.configured:
             return {"ok": False, "configured": False}
-        return {"ok": core.notifier.send("✅ <b>PortWatcher</b> ist verbunden."), "configured": True}
+        return {"ok": core.notifier.send(T(core.settings.lang)("a.telegram_test")), "configured": True}
 
     @api.post("/api/watchlist")
-    def watch_add(body: WatchIn) -> dict:
-        t = clean_ticker(body.ticker)
-        if core.market.ohlcv(t).empty:
-            data = core.provider.history([t], period="1y").get(t)
+    def watch_add(body: WatchIn, request: Request) -> dict:
+        t = tr(request)
+        tk = clean_ticker(body.ticker, t)
+        if core.market.ohlcv(tk).empty:
+            data = core.provider.history([tk], period="1y").get(tk)
             if data is None or data.empty:
-                raise HTTPException(404, f"Keine Kurse für {t} gefunden. Europäische Börsen brauchen ein Suffix, "
-                                         "z.B. SAP.DE (Xetra) oder VER.VI (Wien).")
-        added = append_to_watchlist(core.settings.config_dir, t, body.note)
+                raise HTTPException(404, t("e.watch_no_prices", t=tk))
+        added = append_to_watchlist(core.settings.config_dir, tk, body.note)
         core.reload()
-        core.refresh_data([t])
+        core.refresh_data([tk])
         svc.invalidate()
-        return {"ticker": t, "added": added}
+        return {"ticker": tk, "added": added}
 
     @api.delete("/api/watchlist/{ticker}")
-    def watch_remove(ticker: str) -> dict:
-        t = clean_ticker(ticker)
-        if not remove_from_watchlist(core.settings.config_dir, t):
-            raise HTTPException(409, f"{t} hat in config/watchlist.yaml eigene Levels oder Regeln. "
-                                     "Bitte dort von Hand entfernen.")
+    def watch_remove(ticker: str, request: Request) -> dict:
+        t = tr(request)
+        tk = clean_ticker(ticker, t)
+        if not remove_from_watchlist(core.settings.config_dir, tk):
+            raise HTTPException(409, t("e.watch_manual", t=tk))
         svc.invalidate()
-        return {"ticker": t, "removed": True}
+        return {"ticker": tk, "removed": True}
 
     @api.post("/api/import/preview")
-    async def import_preview(file: UploadFile = File(...)) -> dict:
+    async def import_preview(request: Request, file: UploadFile = File(...)) -> dict:
+        t = tr(request)
         raw = await file.read()
         if len(raw) > MAX_UPLOAD:
-            raise HTTPException(413, "Die Datei ist größer als 5 MB. Ist es wirklich der Depotbestand?")
+            raise HTTPException(413, t("e.upload_size"))
         suffix = Path(file.filename or "").suffix.lower()
         if suffix not in (".csv", ".txt", ".xls", ".xlsx", ".html", ".htm"):
-            raise HTTPException(400, "Bitte eine CSV-, XLS- oder XLSX-Datei aus flatex hochladen.")
+            raise HTTPException(400, t("e.upload_type"))
         uploads = core.settings.data_dir / "uploads"
         uploads.mkdir(parents=True, exist_ok=True)
         upload_id = uuid.uuid4().hex
@@ -409,9 +460,12 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
         path.write_bytes(raw)
         try:
             result = parse_depotbestand(path)
+        except ImportProblem as exc:
+            path.unlink(missing_ok=True)
+            raise HTTPException(422, t(exc.key, **exc.params))
         except Exception as exc:
             path.unlink(missing_ok=True)
-            raise HTTPException(422, f"Die Datei ließ sich nicht lesen: {exc}")
+            raise HTTPException(422, t("e.upload_read", err=str(exc)))
         positions = []
         for p in result.positions:
             cands = core.resolver.candidates(p["isin"])[:6]
@@ -419,17 +473,19 @@ def create_app(core: App | None = None, warm: bool = True) -> FastAPI:
                               "candidates": [{"symbol": c["symbol"], "exchange": c.get("exchange"),
                                               "name": c.get("name")} for c in cands]})
         return {"upload_id": upload_id, "filename": file.filename, "mapping": result.column_mapping,
-                "warnings": result.warnings, "skipped_rows": result.skipped_rows, "positions": positions}
+                "warnings": [t.item(w) for w in result.warnings], "skipped_rows": result.skipped_rows,
+                "positions": positions}
 
     @api.post("/api/import/commit")
-    def import_commit(body: CommitIn) -> dict:
+    def import_commit(body: CommitIn, request: Request) -> dict:
+        t = tr(request)
         if not re.fullmatch(r"[0-9a-f]{32}", body.upload_id):
-            raise HTTPException(400, "Ungültiger Upload.")
+            raise HTTPException(400, t("e.upload_invalid"))
         files = list((core.settings.data_dir / "uploads").glob(f"{body.upload_id}.*"))
         if not files:
-            raise HTTPException(404, "Der Upload ist nicht mehr vorhanden. Bitte die Datei noch einmal wählen.")
+            raise HTTPException(404, t("e.upload_gone"))
         result = parse_depotbestand(files[0])
-        manual = {isin: clean_ticker(tk) for isin, tk in body.tickers.items() if tk and tk.strip()}
+        manual = {isin: clean_ticker(tk, t) for isin, tk in body.tickers.items() if tk and tk.strip()}
         positions, unresolved = write_import(core.settings, result, core.resolver, manual)
         core.reload()
         core.refresh_data([p["ticker"] for p in positions if p.get("ticker")])

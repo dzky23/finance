@@ -1,10 +1,9 @@
 """Stop-Berechnung je Position. Trailing- und ATR-Stops laufen nur nach oben (Ratchet)."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from ..analysis.analyze import Analysis
-from ..fmt import num
 from ..store import Store
 
 
@@ -12,7 +11,11 @@ from ..store import Store
 class StopInfo:
     price: float | None           # in Handelswährung
     kind: str
-    description: str
+    desc_key: str                 # i18n-Schlüssel der Beschreibung
+    desc_params: dict = field(default_factory=dict)
+
+    def description(self, t) -> str:
+        return t(self.desc_key, **self.desc_params)
 
 
 def compute_stop(ticker: str, spec: dict | None, analysis: Analysis, cost_in_trade_ccy: float | None,
@@ -23,17 +26,17 @@ def compute_stop(ticker: str, spec: dict | None, analysis: Analysis, cost_in_tra
     last = analysis.last
 
     if kind == "none":
-        return StopInfo(None, kind, "kein Stop")
+        return StopInfo(None, kind, "stop.none")
 
     if kind == "fixed":
         price = float(spec["price"])
-        return StopInfo(price, kind, f"fixer Stop {num(price)}")
+        return StopInfo(price, kind, "stop.fixed", {"p": price})
 
     if kind == "percent":
         if cost_in_trade_ccy is None:
-            return StopInfo(None, kind, "Prozent-Stop ohne Einstandskurs nicht berechenbar")
+            return StopInfo(None, kind, "stop.percent_nocost")
         p = float(spec.get("value", 10))
-        return StopInfo(cost_in_trade_ccy * (1 - p / 100), kind, f"{p:g} % unter Einstand")
+        return StopInfo(cost_in_trade_ccy * (1 - p / 100), kind, "stop.percent", {"v": p})
 
     if kind == "trailing_percent":
         p = float(spec.get("value", 10))
@@ -43,7 +46,7 @@ def compute_stop(ticker: str, spec: dict | None, analysis: Analysis, cost_in_tra
         high = max(start, last)
         if store:
             store.set_state(key, high)
-        return StopInfo(high * (1 - p / 100), kind, f"{p:g} % unter Hoch {num(high)}")
+        return StopInfo(high * (1 - p / 100), kind, "stop.trailing", {"v": p, "h": high})
 
     if kind == "atr":
         k = float(spec.get("multiple", 3.0))
@@ -54,6 +57,6 @@ def compute_stop(ticker: str, spec: dict | None, analysis: Analysis, cost_in_tra
         price = max(current, prev) if prev is not None else current
         if store:
             store.set_state(key, price)
-        return StopInfo(price, kind, f"Chandelier: 22-Tage-Hoch − {k:g}× ATR")
+        return StopInfo(price, kind, "stop.atr", {"k": k})
 
-    return StopInfo(None, kind, f"unbekannter Stop-Typ '{kind}'")
+    return StopInfo(None, kind, "stop.unknown", {"kind": kind})

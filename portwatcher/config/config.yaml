@@ -5,6 +5,8 @@
 # =====================================================================
 
 general:
+  language: de                   # de | en – Sprache von Alerts, Telegram, Tagesreport und Kommandozeile.
+                                 # Die Oberfläche wählt ihre Sprache selbst (Menü ⋯ → Sprache).
   base_currency: EUR
   timezone: Europe/Vienna
   data_source: yfinance          # yfinance | demo  (ENV PORTWATCHER_DATA_SOURCE hat Vorrang)

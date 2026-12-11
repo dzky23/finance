@@ -11,19 +11,18 @@ from zoneinfo import ZoneInfo
 from .alerts.engine import Alert, AlertEngine
 from .alerts.telegram import Notifier, make_notifier
 from .analysis.analyze import Analysis, analyze
-from .analysis.scoring import role_hint
+from .analysis.scoring import advice_key
 from .config import Settings, load_settings
 from .data.market import MarketData
 from .data.providers import make_provider
 from .data.sessions import is_open
-from .fmt import eur, pct
-from .portfolio.health import PortfolioView, build_portfolio
+from .i18n import T
+from .portfolio.health import PortfolioView, build_portfolio, hint_text
 from .portfolio.model import Instrument, load_instruments
 from .portfolio.resolver import IsinResolver
 from .store import Store
 
 log = logging.getLogger(__name__)
-DISCLAIMER = "Technische Heuristik, keine Anlageberatung."
 
 
 @dataclass
@@ -168,43 +167,43 @@ def _e(x: str) -> str:
 
 def format_report(app: App, instruments: dict[str, Instrument], analyses: dict[str, Analysis],
                   view: PortfolioView) -> str:
+    t = T(app.settings.lang)
     tz = ZoneInfo(app.settings.tz)
     now = datetime.now(tz)
-    lines = [f"<b>📊 PortWatcher Tagesreport – {now:%d.%m.%Y}</b>", ""]
+    date = now.strftime("%d.%m.%Y") if t.lang == "de" else now.strftime("%d %b %Y")
+    lines = [f"<b>{_e(t('rep.title', date=date))}</b>", ""]
 
     if not view.empty:
-        lines.append("<b>Depot</b>")
-        lines.append(f"Wert {eur(view.total_value)} · Heute {eur(view.day_change, sign=True)} ({pct(view.day_pct or 0, 2)})")
+        lines.append(f"<b>{_e(t('rep.portfolio'))}</b>")
+        lines.append(_e(t("rep.value", v=view.total_value, c=view.day_change, d=view.day_pct or 0)))
         if view.pnl is not None:
-            lines.append(f"G/V seit Einstand {eur(view.pnl, sign=True)} ({pct(view.pnl_pct or 0)})")
+            lines.append(_e(t("rep.pnl", p=view.pnl, q=view.pnl_pct or 0)))
         if view.drawdown_pct is not None:
-            lines.append(f"Abstand zum 52W-Hoch {pct(view.drawdown_pct, 1, False)}")
-        perf = [f"{k} {pct(p)}" + (f" (BM {pct(b)})" if b is not None else "")
+            lines.append(_e(t("rep.drawdown", d=view.drawdown_pct)))
+        perf = [t("rep.perf_item_bm" if b is not None else "rep.perf_item", label=t(f"perf.{k}"), p=p, b=b)
                 for k, (p, b) in view.perf.items() if p is not None]
         if perf:
-            lines.append("Performance: " + " · ".join(perf))
+            lines.append(_e(t("rep.perf", items=" · ".join(perf))))
         lines.append("")
-        lines.append("<b>Positionen</b> (Tag · Score)")
+        lines.append(f"<b>{_e(t('rep.positions'))}</b>")
         for _, r in view.positions.iterrows():
-            day = pct(r["day_pct"]) if r["day_pct"] is not None else "–"
-            stop = f" · Stop {pct(r['stop_dist_pct'], 0, False)} entfernt" if r["stop_dist_pct"] is not None else ""
-            lines.append(f"• {_e(r['ticker'])}: {day} · {r['score']}/5{stop}")
+            stop = t("rep.stop_dist", d=r["stop_dist_pct"]) if r["stop_dist_pct"] is not None else ""
+            lines.append(f"• {_e(r['ticker'])}: {_e(t.pct(r['day_pct']))} · {r['score']}/5{_e(stop)}")
         lines.append("")
-        lines.append("<b>Hinweise</b>")
+        lines.append(f"<b>{_e(t('rep.hints'))}</b>")
         icons = {"warn": "🟠", "info": "🔵", "ok": "🟢"}
         for h in view.hints:
-            lines.append(f"{icons.get(h['level'], '•')} {_e(h.get('full') or h['text'])}")
+            lines.append(f"{icons.get(h['level'], '•')} {_e(hint_text(h, t, full=True))}")
         lines.append("")
 
-    watch = [(t, analyses[t]) for t, i in instruments.items() if i.in_watchlist and t in analyses]
+    watch = [(tk, analyses[tk]) for tk, i in instruments.items() if i.in_watchlist and tk in analyses]
     if watch:
-        lines.append("<b>Watchlist</b> (Score)")
-        for t, a in sorted(watch, key=lambda x: -x[1].score.score):
-            day = pct(a.day_pct) if a.day_pct is not None else "–"
-            lines.append(f"• {_e(t)}: {a.score.score}/5 {_e(role_hint(a.score.score, 'watchlist'))} · {day}")
+        lines.append(f"<b>{_e(t('rep.watchlist'))}</b>")
+        for tk, a in sorted(watch, key=lambda x: -x[1].score.score):
+            lines.append(f"• {_e(tk)}: {a.score.score}/5 {_e(t(advice_key(a.score.score, 'watchlist')))} · {_e(t.pct(a.day_pct))}")
         lines.append("")
 
     since = now.replace(hour=0, minute=0, second=0).astimezone(ZoneInfo("UTC")).isoformat()
-    lines.append(f"Alerts heute: {len(app.store.list_alerts(since_iso=since))}")
-    lines.append(f"<i>{DISCLAIMER}</i>")
+    lines.append(_e(t("rep.alerts_today", n=len(app.store.list_alerts(since_iso=since)))))
+    lines.append(f"<i>{_e(t('disclaimer'))}</i>")
     return "\n".join(lines)

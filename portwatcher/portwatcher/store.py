@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS scores (
 CREATE TABLE IF NOT EXISTS alerts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     ts TEXT NOT NULL, ticker TEXT, rule TEXT, severity TEXT,
-    title TEXT, message TEXT, dedupe_key TEXT UNIQUE, sent INTEGER DEFAULT 0
+    title TEXT, message TEXT, dedupe_key TEXT UNIQUE, sent INTEGER DEFAULT 0,
+    texts TEXT
 );
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT);
 CREATE INDEX IF NOT EXISTS idx_alerts_ts ON alerts(ts);
@@ -50,6 +51,9 @@ class Store:
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as con:
             con.executescript(SCHEMA)
+            cols = {r[1] for r in con.execute("PRAGMA table_info(alerts)")}
+            if "texts" not in cols:   # Datenbanken aus 0.2.0: Texte nur in einer Sprache
+                con.execute("ALTER TABLE alerts ADD COLUMN texts TEXT")
 
     @contextmanager
     def _conn(self) -> Iterator[sqlite3.Connection]:
@@ -152,12 +156,13 @@ class Store:
             return con.execute("SELECT 1 FROM alerts WHERE dedupe_key=?", (dedupe_key,)).fetchone() is not None
 
     def add_alert(self, ticker: str | None, rule: str, severity: str, title: str, message: str,
-                  dedupe_key: str) -> int | None:
+                  dedupe_key: str, texts: dict | None = None) -> int | None:
         with self._conn() as con:
             try:
                 cur = con.execute(
-                    "INSERT INTO alerts (ts,ticker,rule,severity,title,message,dedupe_key) VALUES (?,?,?,?,?,?,?)",
-                    (utcnow_iso(), ticker, rule, severity, title, message, dedupe_key),
+                    "INSERT INTO alerts (ts,ticker,rule,severity,title,message,dedupe_key,texts) VALUES (?,?,?,?,?,?,?,?)",
+                    (utcnow_iso(), ticker, rule, severity, title, message, dedupe_key,
+                     json.dumps(texts, ensure_ascii=False) if texts else None),
                 )
                 return cur.lastrowid
             except sqlite3.IntegrityError:
@@ -168,7 +173,7 @@ class Store:
             con.execute("UPDATE alerts SET sent=1 WHERE id=?", (alert_id,))
 
     def list_alerts(self, limit: int = 500, since_iso: str | None = None, ticker: str | None = None) -> pd.DataFrame:
-        q = "SELECT id,ts,ticker,rule,severity,title,message,sent FROM alerts"
+        q = "SELECT id,ts,ticker,rule,severity,title,message,sent,texts FROM alerts"
         where, params = [], []
         if since_iso:
             where.append("ts >= ?")

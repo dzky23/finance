@@ -7,12 +7,16 @@
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <link rel="preload" href="/static/fonts/barlow-semi-condensed-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/app.css">
-  <script>try { var t = localStorage.getItem("pw-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script>
+    try { var t = localStorage.getItem("pw-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+    try { var l = JSON.parse(localStorage.getItem("pw-lang")); document.documentElement.lang = l === "en" || l === "de" ? l
+      : ((navigator.language || "de").toLowerCase().indexOf("de") === 0 ? "de" : "en"); } catch (e) {}
+  </script>
 </head>
 <body>
   <div class="app">
     <header class="top">
-      <a class="brand" href="#/depot" aria-label="PortWatcher – Depot">
+      <a class="brand" href="#/depot" data-i18n-attr="aria-label:brand.aria" aria-label="PortWatcher">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <circle cx="12" cy="12" r="10.25" stroke="currentColor" stroke-width="1.5"/>
           <path d="M4.5 14.5h3.2l2.1-5 3.4 8 2.2-4.6h4.1" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -20,67 +24,72 @@
         PortWatcher
       </a>
       <div class="kpis" id="kpis"></div>
-      <div class="lamps" id="lamps" role="group" aria-label="Kontrollleuchten des Depots"></div>
+      <div class="lamps" id="lamps" role="group" data-i18n-attr="aria-label:lamps.aria"></div>
       <div class="top-actions">
         <span class="status" id="status"></span>
-        <button class="icon-btn" id="btn-refresh" type="button" title="Kurse jetzt aktualisieren" aria-label="Kurse aktualisieren">
+        <button class="icon-btn" id="btn-refresh" type="button" data-i18n-attr="title:btn.refresh;aria-label:btn.refresh">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M16.5 3.5v3.6h-3.6"/></svg>
         </button>
-        <button class="icon-btn" id="btn-alerts" type="button" title="Alerts" aria-label="Alerts">
+        <button class="icon-btn" id="btn-alerts" type="button" data-i18n-attr="title:btn.alerts;aria-label:btn.alerts">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.2a5 5 0 0 1 10 0c0 4.3 1.8 5.6 1.8 5.6H3.2S5 12.5 5 8.2Z"/><path d="M8.3 16.6a1.9 1.9 0 0 0 3.4 0"/></svg>
           <span class="badge" id="alert-count" hidden></span>
         </button>
-        <button class="icon-btn" id="btn-menu" type="button" title="Weitere Aktionen" aria-label="Weitere Aktionen" aria-haspopup="menu" aria-expanded="false">
+        <button class="icon-btn" id="btn-menu" type="button" data-i18n-attr="title:btn.menu;aria-label:btn.menu" aria-haspopup="menu" aria-expanded="false">
           <svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg>
         </button>
         <div class="menu" id="menu" role="menu" hidden>
-          <button type="button" role="menuitem" data-act="import">Depotbestand importieren …</button>
-          <button type="button" role="menuitem" data-act="check">Jetzt prüfen <span class="hint">sendet neue Alerts</span></button>
-          <button type="button" role="menuitem" data-act="report">Tagesreport senden</button>
-          <button type="button" role="menuitem" data-act="telegram">Telegram testen <span class="hint" id="tg-state"></span></button>
+          <button type="button" role="menuitem" data-act="import"><span data-i18n="menu.import"></span></button>
+          <button type="button" role="menuitem" data-act="check"><span data-i18n="menu.check"></span> <span class="hint" data-i18n="menu.check.hint"></span></button>
+          <button type="button" role="menuitem" data-act="report"><span data-i18n="menu.report"></span></button>
+          <button type="button" role="menuitem" data-act="telegram"><span data-i18n="menu.telegram"></span> <span class="hint" id="tg-state"></span></button>
           <hr>
-          <div class="theme-row"><span>Darstellung</span>
-            <div class="seg" id="theme-seg" role="group" aria-label="Darstellung">
-              <button type="button" data-theme="system">System</button><button type="button" data-theme="light">Hell</button><button type="button" data-theme="dark">Dunkel</button>
+          <div class="theme-row"><span data-i18n="menu.theme"></span>
+            <div class="seg" id="theme-seg" role="group" data-i18n-attr="aria-label:menu.theme">
+              <button type="button" data-theme="system" data-i18n="menu.theme.system"></button><button type="button" data-theme="light" data-i18n="menu.theme.light"></button><button type="button" data-theme="dark" data-i18n="menu.theme.dark"></button>
+            </div>
+          </div>
+          <div class="theme-row"><span data-i18n="menu.lang"></span>
+            <div class="seg" id="lang-seg" role="group" data-i18n-attr="aria-label:menu.lang">
+              <button type="button" data-lang="de" lang="de">Deutsch</button><button type="button" data-lang="en" lang="en">English</button>
             </div>
           </div>
         </div>
       </div>
     </header>
 
-    <aside class="rail" aria-label="Depot und Watchlist">
+    <aside class="rail" data-i18n-attr="aria-label:rail.aria">
       <div class="rail-head">
         <label class="search">
-          <span class="sr">Suchen oder Symbol hinzufügen</span>
+          <span class="sr" data-i18n="search.placeholder"></span>
           <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.8"/><path d="m10.6 10.6 3.4 3.4" stroke-linecap="round"/></svg>
-          <input id="search" type="search" placeholder="Suchen oder Symbol hinzufügen" autocomplete="off" spellcheck="false">
+          <input id="search" type="search" data-i18n-attr="placeholder:search.placeholder" autocomplete="off" spellcheck="false">
           <kbd aria-hidden="true">/</kbd>
         </label>
         <div class="sortbar">
-          <span>Sortiert nach</span>
-          <select id="sort" aria-label="Sortierung">
-            <option value="weight">Gewicht</option>
-            <option value="score">Score</option>
-            <option value="move">Tagesbewegung</option>
-            <option value="name">Name</option>
+          <span data-i18n="sort.by"></span>
+          <select id="sort" data-i18n-attr="aria-label:sort.by">
+            <option value="weight" data-i18n="sort.weight"></option>
+            <option value="score" data-i18n="sort.score"></option>
+            <option value="move" data-i18n="sort.move"></option>
+            <option value="name" data-i18n="sort.name"></option>
           </select>
         </div>
       </div>
-      <div class="list" id="list" role="listbox" aria-label="Werte"></div>
+      <div class="list" id="list" role="listbox" data-i18n-attr="aria-label:list.aria"></div>
     </aside>
 
     <main class="stage" id="stage"></main>
-    <aside class="inspector" id="inspector" aria-label="Details"></aside>
+    <aside class="inspector" id="inspector" data-i18n-attr="aria-label:details.aria"></aside>
   </div>
 
   <div class="scrim" id="scrim" hidden></div>
-  <aside class="drawer" id="drawer" hidden aria-label="Alerts">
+  <aside class="drawer" id="drawer" hidden data-i18n-attr="aria-label:drawer.title">
     <div class="drawer-head">
-      <h2>Alerts</h2>
-      <div class="seg" id="alert-range" role="group" aria-label="Zeitraum">
-        <button type="button" data-days="1">24 Stunden</button><button type="button" data-days="7">7 Tage</button><button type="button" data-days="30">30 Tage</button>
+      <h2 data-i18n="drawer.title"></h2>
+      <div class="seg" id="alert-range" role="group" data-i18n-attr="aria-label:range.aria">
+        <button type="button" data-days="1" data-i18n="drawer.1"></button><button type="button" data-days="7" data-i18n="drawer.7"></button><button type="button" data-days="30" data-i18n="drawer.30"></button>
       </div>
-      <button class="icon-btn" type="button" id="drawer-close" aria-label="Schließen">
+      <button class="icon-btn" type="button" id="drawer-close" data-i18n-attr="aria-label:close">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>
       </button>
     </div>
@@ -90,8 +99,8 @@
   <dialog id="import-dialog" aria-labelledby="imp-title">
     <div class="dlg">
       <div class="dlg-head">
-        <h2 id="imp-title">Depotbestand importieren</h2>
-        <button class="icon-btn" type="button" data-close aria-label="Schließen">
+        <h2 id="imp-title" data-i18n="imp.title"></h2>
+        <button class="icon-btn" type="button" data-close data-i18n-attr="aria-label:close">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>
         </button>
       </div>
@@ -103,6 +112,7 @@
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
   <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="/static/i18n.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

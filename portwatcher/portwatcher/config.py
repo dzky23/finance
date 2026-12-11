@@ -11,6 +11,7 @@ import yaml
 
 DEFAULTS: dict[str, Any] = {
     "general": {
+        "language": "de",
         "base_currency": "EUR",
         "timezone": "Europe/Vienna",
         "data_source": "yfinance",
@@ -90,6 +91,12 @@ class Settings:
     @property
     def data_source(self) -> str:
         return os.environ.get("PORTWATCHER_DATA_SOURCE") or self.cfg["general"]["data_source"]
+
+    @property
+    def lang(self) -> str:
+        """Sprache für Alerts, Telegram, Tagesreport und Kommandozeile (de | en)."""
+        from .i18n import norm_lang
+        return norm_lang(os.environ.get("PORTWATCHER_LANG") or self.cfg["general"].get("language"))
 
     @property
     def tz(self) -> str:

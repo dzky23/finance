@@ -1,14 +1,16 @@
-"""Kommandozeile:  python -m portwatcher <befehl>
+"""Kommandozeile / command line:  python -m portwatcher <command>
 
-  intro                   Startbild und Version
-  web [--port 8501]       Web-Oberfläche (Cockpit)
-  worker                  Hintergrunddienst (Checks + Tagesreport)
-  run [--all] [--no-send] Einmaliger Prüflauf (--all: auch geschlossene Börsen)
-  report [--no-send]      Tagesreport jetzt erzeugen
-  import-flatex DATEI     flatex-Depotbestand importieren
-  resolve ISIN            ISIN -> Ticker-Kandidaten anzeigen
-  telegram-test           Testnachricht senden
-  telegram-chat-id        Chat-ID(s) ermitteln (vorher dem Bot schreiben)
+  intro                   Startbild und Version / banner and version
+  web [--port 8501]       Web-Oberfläche / web interface (cockpit)
+  worker                  Hintergrunddienst / background service (checks + daily report)
+  run [--all] [--no-send] Einmal prüfen / run one check (--all: closed exchanges too)
+  report [--no-send]      Tagesreport / daily report
+  import-flatex FILE      flatex-Depotbestand importieren / import flatex holdings
+  resolve ISIN            ISIN -> Symbol-Kandidaten / symbol candidates
+  telegram-test           Testnachricht / test message
+  telegram-chat-id        Chat-ID ermitteln / find chat ID (message the bot first)
+
+Sprache der Ausgaben / output language: general.language in config.yaml or PORTWATCHER_LANG.
 """
 from __future__ import annotations
 
@@ -20,33 +22,45 @@ import sys
 from . import __version__
 
 
+def _lang() -> str:
+    """Sprache für Hilfe und Ausgaben, ohne die ganze App zu laden."""
+    try:
+        from .config import load_settings
+        return load_settings().lang
+    except Exception:
+        from .i18n import norm_lang
+        return norm_lang(os.environ.get("PORTWATCHER_LANG"))
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)-7s %(name)s: %(message)s")
-    p = argparse.ArgumentParser(prog="portwatcher")
+    from .i18n import T
+    t = T(_lang())
+    p = argparse.ArgumentParser(prog="portwatcher", description=t("cli.help"))
     p.add_argument("--version", action="version", version=f"PortWatcher {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("intro")
-    web = sub.add_parser("web")
+    sub.add_parser("intro", help=t("cli.h.intro"))
+    web = sub.add_parser("web", help=t("cli.h.web"))
     web.add_argument("--host", default=os.environ.get("PORTWATCHER_HOST", "127.0.0.1"))
     web.add_argument("--port", type=int, default=int(os.environ.get("PORTWATCHER_PORT", "8501")))
-    sub.add_parser("worker")
-    r = sub.add_parser("run")
-    r.add_argument("--all", action="store_true", help="auch Ticker geschlossener Börsen prüfen")
-    r.add_argument("--no-send", action="store_true")
-    rp = sub.add_parser("report")
-    rp.add_argument("--no-send", action="store_true")
-    imp = sub.add_parser("import-flatex")
+    sub.add_parser("worker", help=t("cli.h.worker"))
+    r = sub.add_parser("run", help=t("cli.h.run"))
+    r.add_argument("--all", action="store_true", help=t("cli.h.all"))
+    r.add_argument("--no-send", action="store_true", help=t("cli.h.no_send"))
+    rp = sub.add_parser("report", help=t("cli.h.report"))
+    rp.add_argument("--no-send", action="store_true", help=t("cli.h.no_send"))
+    imp = sub.add_parser("import-flatex", help=t("cli.h.import"))
     imp.add_argument("file")
-    res = sub.add_parser("resolve")
+    res = sub.add_parser("resolve", help=t("cli.h.resolve"))
     res.add_argument("isin")
-    sub.add_parser("telegram-test")
-    sub.add_parser("telegram-chat-id")
+    sub.add_parser("telegram-test", help=t("cli.h.tg_test"))
+    sub.add_parser("telegram-chat-id", help=t("cli.h.tg_chat"))
     args = p.parse_args(argv)
 
     if args.cmd == "intro":
         from .banner import print_banner
-        print_banner()
+        print_banner(t.lang)
         return 0
 
     if args.cmd == "web":
@@ -63,11 +77,11 @@ def main(argv: list[str] | None = None) -> int:
         from .alerts.telegram import get_chat_ids
         token = os.environ.get("TELEGRAM_BOT_TOKEN")
         if not token:
-            print("TELEGRAM_BOT_TOKEN fehlt in .env")
+            print(t("cli.no_token"))
             return 1
         ids = get_chat_ids(token)
         if not ids:
-            print("Keine Chats gefunden – schreib dem Bot zuerst eine Nachricht.")
+            print(t("cli.no_chats"))
         for cid, name in ids:
             print(f"TELEGRAM_CHAT_ID={cid}    # {name}")
         return 0
@@ -79,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
         result = app.run_cycle(only_open=not args.all, send=not args.no_send)
         for a in result.alerts:
             print(f"[{a.severity}] {a.title}\n    {a.message.replace(chr(10), chr(10) + '    ')}")
-        print(f"\n{len(result.checked)} geprüft, {len(result.alerts)} neue Alerts.")
+        print("\n" + t("cli.run_summary", checked=len(result.checked), new=len(result.alerts)))
         return 0
 
     if args.cmd == "report":
@@ -90,18 +104,19 @@ def main(argv: list[str] | None = None) -> int:
         from .portfolio.flatex import parse_depotbestand
         from .portfolio.model import write_import
         result = parse_depotbestand(args.file)
-        print("Spaltenzuordnung:", result.column_mapping)
+        print(t("cli.mapping"), result.column_mapping)
         for w in result.warnings:
-            print("Hinweis:", w)
+            print(t("cli.note"), t.item(w))
         positions, unresolved = write_import(app.settings, result, app.resolver)
         for pos in positions:
-            print(f"  {pos['isin']}  {str(pos['ticker'] or '???'):10s} {pos['quantity']:>10g} Stk  "
-                  f"Einstand {pos['cost_price'] or '–'} {pos['cost_currency']}  {pos['name']}")
+            print(t("cli.position", isin=pos["isin"], ticker=str(pos["ticker"] or "???"), qty=f"{pos['quantity']:g}",
+                    cost=t.price(pos["cost_price"]) if pos["cost_price"] is not None else "–",
+                    ccy=pos["cost_currency"], name=pos["name"]))
         if unresolved:
-            print("\nNicht aufgelöst – bitte in config/portfolio.yaml unter overrides einen ticker setzen:")
+            print("\n" + t("cli.unresolved"))
             for isin in unresolved:
                 print(f"  - isin: {isin}\n    ticker: ???")
-        print(f"\n{len(positions)} Positionen gespeichert in {app.settings.import_path}")
+        print("\n" + t("cli.saved", n=len(positions), path=app.settings.import_path))
         return 0
 
     if args.cmd == "resolve":
@@ -110,8 +125,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "telegram-test":
-        ok = app.notifier.send("✅ <b>PortWatcher</b> ist verbunden.")
-        print("gesendet" if ok else "Fehler – Token/Chat-ID prüfen")
+        ok = app.notifier.send(t("a.telegram_test"))
+        print(t("cli.sent") if ok else t("cli.send_failed"))
         return 0 if ok else 1
     return 1
 

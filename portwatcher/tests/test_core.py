@@ -14,11 +14,12 @@ import pytest
 
 from portwatcher.analysis import indicators as ti
 from portwatcher.analysis.analyze import analyze
-from portwatcher.analysis.scoring import to_score
+from portwatcher.analysis.scoring import reason_text, to_score
 from portwatcher.analysis.signals import cross_series, detect_events
 from portwatcher.config import DEFAULTS, deep_merge, load_settings
 from portwatcher.data.providers import DemoProvider
 from portwatcher.data.sessions import is_open, market_of
+from portwatcher.i18n import T
 from portwatcher.portfolio.flatex import map_columns, parse_depotbestand, parse_number
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,7 +101,9 @@ def test_score_uptrend_vs_downtrend():
     s_down = analyze("DOWN", frame(down), DEFAULTS).score
     assert s_up.components["trend"] > 0.5 and s_down.components["trend"] < -0.5
     assert s_up.raw > s_down.raw
-    assert all(r["text"] for r in s_up.reasons)
+    for lang in ("de", "en"):
+        t = T(lang)
+        assert all(reason_text(r, t) for r in s_up.reasons)
 
 
 # ------------------------------------------------------------------ flatex
@@ -257,8 +260,9 @@ def test_banner_and_version():
     from portwatcher import __version__
     from portwatcher.__main__ import main
     from portwatcher.banner import LOGO, banner
-    plain = banner(color=False)
-    assert __version__ in plain and "quiet until it matters" in plain
     width = max(len(line) for line in LOGO.splitlines())
-    assert all(len(line) <= width for line in plain.splitlines())
+    for lang, lamp in (("de", "Klumpen"), ("en", "Concentration")):
+        plain = banner(color=False, lang=lang)
+        assert __version__ in plain and "quiet until it matters" in plain and lamp in plain
+        assert all(len(line) <= width for line in plain.splitlines())
     assert "\033[" in banner(color=True) and main(["intro"]) == 0

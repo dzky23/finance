@@ -17,7 +17,18 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..i18n import msg
+
 log = logging.getLogger(__name__)
+
+
+class ImportProblem(ValueError):
+    """Datei nicht lesbar; key/params sind ein i18n-Text (siehe i18n.py, imp.*)."""
+
+    def __init__(self, key: str, **params):
+        super().__init__(key)
+        self.key = key
+        self.params = params
 
 ISIN_RE = re.compile(r"^[A-Z]{2}[A-Z0-9]{9}[0-9]$")
 CURRENCY_RE = re.compile(r"\b(EUR|USD|GBP|GBX|CHF|DKK|SEK|NOK|JPY|CAD|AUD|HKD|PLN|CZK|HUF)\b", re.I)
@@ -176,30 +187,30 @@ def read_table(path: str | Path) -> pd.DataFrame:
 class ImportResult:
     positions: list[dict]
     column_mapping: dict[str, str]
-    warnings: list[str] = field(default_factory=list)
+    warnings: list[dict] = field(default_factory=list)     # i18n: {"key", "params"}
     skipped_rows: int = 0
 
 
 def parse_depotbestand(path: str | Path, default_cost_currency: str = "EUR") -> ImportResult:
     df = read_table(path)
     if df.empty:
-        raise ValueError("Datei enthält keine Tabelle.")
+        raise ImportProblem("imp.no_table")
     mapping = map_columns(list(df.columns))
-    warnings: list[str] = []
+    warnings: list[dict] = []
 
     if "isin" not in mapping:
         # Fallback: ISIN steht evtl. in der Bezeichnungs-Spalte ("SAP SE DE0007164600")
         for col in df.columns:
             if df[col].astype(str).str.contains(r"\b[A-Z]{2}[A-Z0-9]{9}\d\b", regex=True).sum() >= max(1, len(df) // 3):
                 mapping["isin"] = col
-                warnings.append(f"ISIN aus Spalte '{col}' extrahiert.")
+                warnings.append(msg("imp.isin_from_column", col=col))
                 break
     if "isin" not in mapping:
-        raise ValueError(f"Keine ISIN-Spalte gefunden. Spalten: {list(df.columns)}")
+        raise ImportProblem("imp.no_isin", cols=", ".join(map(str, df.columns)))
     if "quantity" not in mapping:
-        raise ValueError(f"Keine Stückzahl-Spalte gefunden. Spalten: {list(df.columns)}")
+        raise ImportProblem("imp.no_quantity", cols=", ".join(map(str, df.columns)))
     if "cost_price" not in mapping and "cost_value" not in mapping:
-        warnings.append("Kein Einstandskurs/-wert gefunden – G/V wird nicht berechnet.")
+        warnings.append(msg("imp.no_cost"))
 
     agg: dict[str, dict] = {}
     skipped = 0
@@ -247,6 +258,6 @@ def parse_depotbestand(path: str | Path, default_cost_currency: str = "EUR") -> 
         positions.append(e)
 
     if not positions:
-        warnings.append("Keine Positionen erkannt – bitte Spaltenzuordnung prüfen.")
+        warnings.append(msg("imp.none"))
     log.info("flatex-Import: %d Positionen, %d Zeilen übersprungen, Mapping %s", len(positions), skipped, mapping)
     return ImportResult(positions=positions, column_mapping=mapping, warnings=warnings, skipped_rows=skipped)
