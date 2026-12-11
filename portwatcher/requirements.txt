@@ -1,0 +1,12 @@
+yfinance>=0.2.54
+pandas>=2.2
+numpy>=1.26
+pyyaml>=6.0
+requests>=2.31
+apscheduler>=3.10,<4
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+openpyxl>=3.1
+xlrd>=2.0
+lxml>=5.0

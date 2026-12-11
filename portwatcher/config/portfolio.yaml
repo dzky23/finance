@@ -1,0 +1,37 @@
+# =====================================================================
+# Depot
+#
+# 1) Positionen aus dem flatex-Import landen automatisch in
+#    data/portfolio_import.yaml (UI -> Import, oder
+#    `python -m portwatcher import-flatex <datei>`). Dort nichts von Hand ändern,
+#    der nächste Import überschreibt die Datei.
+#
+# 2) Hier ergänzt du:
+#    positions:  manuelle Positionen (z.B. aus einem anderen Depot)
+#    overrides:  Einstellungen für importierte Positionen, per isin oder ticker
+#
+# Felder:
+#   quantity     Stückzahl
+#   cost_price   Einstandskurs je Stück
+#   cost_currency Währung des Einstandskurses (Default EUR)
+#   stop:        {type: fixed, price: 95}             fester Kurs (Handelswährung)
+#                {type: percent, value: 10}           10 % unter Einstand (in EUR gerechnet)
+#                {type: trailing_percent, value: 12}  12 % unter dem höchsten Schluss seit Tracking-Beginn
+#                {type: atr, multiple: 3}             Chandelier: 22-Tage-Hoch minus 3x ATR
+#                {type: none}                         kein Stop
+#   levels, alerts, sector, ticker: wie in watchlist.yaml
+#   ticker in overrides: korrigiert ein falsch aufgelöstes ISIN-Mapping
+# =====================================================================
+
+positions: []
+#  - ticker: AAPL
+#    quantity: 10
+#    cost_price: 150.00
+#    cost_currency: EUR
+#    stop: {type: trailing_percent, value: 12}
+
+overrides: []
+#  - isin: DE0007164600          # SAP
+#    stop: {type: fixed, price: 180}
+#    levels:
+#      - {above: 260, note: "Teilverkauf prüfen"}

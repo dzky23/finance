@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PortWatcher</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/fonts/barlow-semi-condensed-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/app.css">
+  <script>try { var t = localStorage.getItem("pw-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
+</head>
+<body>
+  <div class="app">
+    <header class="top">
+      <a class="brand" href="#/depot" aria-label="PortWatcher – Depot">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="10.25" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M4.5 14.5h3.2l2.1-5 3.4 8 2.2-4.6h4.1" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        PortWatcher
+      </a>
+      <div class="kpis" id="kpis"></div>
+      <div class="lamps" id="lamps" role="group" aria-label="Kontrollleuchten des Depots"></div>
+      <div class="top-actions">
+        <span class="status" id="status"></span>
+        <button class="icon-btn" id="btn-refresh" type="button" title="Kurse jetzt aktualisieren" aria-label="Kurse aktualisieren">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6"/><path d="M16.5 3.5v3.6h-3.6"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-alerts" type="button" title="Alerts" aria-label="Alerts">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8.2a5 5 0 0 1 10 0c0 4.3 1.8 5.6 1.8 5.6H3.2S5 12.5 5 8.2Z"/><path d="M8.3 16.6a1.9 1.9 0 0 0 3.4 0"/></svg>
+          <span class="badge" id="alert-count" hidden></span>
+        </button>
+        <button class="icon-btn" id="btn-menu" type="button" title="Weitere Aktionen" aria-label="Weitere Aktionen" aria-haspopup="menu" aria-expanded="false">
+          <svg viewBox="0 0 20 20" fill="currentColor"><circle cx="4.5" cy="10" r="1.5"/><circle cx="10" cy="10" r="1.5"/><circle cx="15.5" cy="10" r="1.5"/></svg>
+        </button>
+        <div class="menu" id="menu" role="menu" hidden>
+          <button type="button" role="menuitem" data-act="import">Depotbestand importieren …</button>
+          <button type="button" role="menuitem" data-act="check">Jetzt prüfen <span class="hint">sendet neue Alerts</span></button>
+          <button type="button" role="menuitem" data-act="report">Tagesreport senden</button>
+          <button type="button" role="menuitem" data-act="telegram">Telegram testen <span class="hint" id="tg-state"></span></button>
+          <hr>
+          <div class="theme-row"><span>Darstellung</span>
+            <div class="seg" id="theme-seg" role="group" aria-label="Darstellung">
+              <button type="button" data-theme="system">System</button><button type="button" data-theme="light">Hell</button><button type="button" data-theme="dark">Dunkel</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <aside class="rail" aria-label="Depot und Watchlist">
+      <div class="rail-head">
+        <label class="search">
+          <span class="sr">Suchen oder Symbol hinzufügen</span>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.8"/><path d="m10.6 10.6 3.4 3.4" stroke-linecap="round"/></svg>
+          <input id="search" type="search" placeholder="Suchen oder Symbol hinzufügen" autocomplete="off" spellcheck="false">
+          <kbd aria-hidden="true">/</kbd>
+        </label>
+        <div class="sortbar">
+          <span>Sortiert nach</span>
+          <select id="sort" aria-label="Sortierung">
+            <option value="weight">Gewicht</option>
+            <option value="score">Score</option>
+            <option value="move">Tagesbewegung</option>
+            <option value="name">Name</option>
+          </select>
+        </div>
+      </div>
+      <div class="list" id="list" role="listbox" aria-label="Werte"></div>
+    </aside>
+
+    <main class="stage" id="stage"></main>
+    <aside class="inspector" id="inspector" aria-label="Details"></aside>
+  </div>
+
+  <div class="scrim" id="scrim" hidden></div>
+  <aside class="drawer" id="drawer" hidden aria-label="Alerts">
+    <div class="drawer-head">
+      <h2>Alerts</h2>
+      <div class="seg" id="alert-range" role="group" aria-label="Zeitraum">
+        <button type="button" data-days="1">24 Stunden</button><button type="button" data-days="7">7 Tage</button><button type="button" data-days="30">30 Tage</button>
+      </div>
+      <button class="icon-btn" type="button" id="drawer-close" aria-label="Schließen">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <dialog id="import-dialog" aria-labelledby="imp-title">
+    <div class="dlg">
+      <div class="dlg-head">
+        <h2 id="imp-title">Depotbestand importieren</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Schließen">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="m5 5 10 10M15 5 5 15"/></svg>
+        </button>
+      </div>
+      <div class="dlg-body" id="imp-body"></div>
+      <div class="dlg-foot" id="imp-foot"></div>
+    </div>
+  </dialog>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="/static/vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

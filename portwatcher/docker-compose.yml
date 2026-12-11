@@ -1,0 +1,27 @@
+services:
+  # Hintergrunddienst: Prüfung alle 15 Min. während der Handelszeiten + Tagesreport per Telegram
+  worker:
+    build: .
+    command: ["python", "-m", "portwatcher", "worker"]
+    env_file: .env
+    volumes:
+      - ./config:/app/config
+      - ./data:/app/data
+    restart: unless-stopped
+
+  # Oberfläche: http://localhost:8501
+  web:
+    build: .
+    command: ["python", "-m", "portwatcher", "web", "--host", "0.0.0.0", "--port", "8501"]
+    env_file: .env
+    ports:
+      - "127.0.0.1:8501:8501"     # nur auf diesem Rechner erreichbar
+    volumes:
+      - ./config:/app/config
+      - ./data:/app/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8501/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 3

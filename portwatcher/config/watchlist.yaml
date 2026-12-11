@@ -1,0 +1,32 @@
+# =====================================================================
+# Watchlist – Aktien/ETFs, die du beobachtest (zusätzlich zum Depot)
+#
+#   ticker:  Yahoo-Symbol (z.B. NVDA, SAP.DE, VER.VI, EUNL.DE)
+#   isin:    alternativ; wird automatisch auf einen Ticker aufgelöst
+#   name:    optional, sonst von Yahoo
+#   sector:  optional, überschreibt den Sektor von Yahoo
+#   levels:  Preismarken in Handelswährung -> Alert beim Kreuzen
+#            - {below: 120, note: "Kaufzone"}
+#            - {above: 180, note: "Ausbruch"}
+#   alerts:  Überschreibt globale Regeln aus config.yaml für diese Aktie, z.B.
+#            alerts: {daily_move: {threshold_pct: 5}, technical_signals: {enabled: false}}
+#
+# Beispiele – ersetze sie durch deine Werte. Neue Werte kannst du auch in der UI hinzufügen.
+# =====================================================================
+
+watchlist:
+  - ticker: NVDA
+    levels:
+      - {below: 160, note: "Rücksetzer – Kaufzone prüfen"}
+    alerts: {daily_move: {threshold_pct: 5}}
+
+  - ticker: ASML.AS
+
+  - ticker: SAP.DE
+
+  - ticker: VER.VI        # Verbund
+
+  - ticker: EBS.VI        # Erste Group
+
+  - ticker: EUNL.DE       # MSCI World ETF
+    alerts: {daily_move: {threshold_pct: 2}}

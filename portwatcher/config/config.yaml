@@ -1,0 +1,102 @@
+# =====================================================================
+# PortWatcher – zentrale Konfiguration
+# Änderungen werden beim nächsten Worker-Zyklus bzw. beim nächsten Laden der UI aktiv.
+# Geheimnisse (Telegram-Token, Chat-ID) stehen in .env, nicht hier.
+# =====================================================================
+
+general:
+  base_currency: EUR
+  timezone: Europe/Vienna
+  data_source: yfinance          # yfinance | demo  (ENV PORTWATCHER_DATA_SOURCE hat Vorrang)
+  history_period: 2y             # Historie für Indikatoren (200-Tage-Linie braucht >= 1y)
+
+schedule:
+  check_interval_minutes: 15     # Prüfintervall während der Handelszeiten
+  post_close_grace_minutes: 20   # nach Börsenschluss noch einmal prüfen (Schlusskurs)
+  daily_report_time: "22:30"     # Tagesreport (Wiener Zeit), nach US-Börsenschluss
+  daily_report_weekdays: [mon, tue, wed, thu, fri]
+
+benchmark:
+  ticker: EUNL.DE                # iShares Core MSCI World, Xetra
+  name: MSCI World
+
+# ISIN -> Yahoo-Ticker: zuerst Heimatbörse laut ISIN-Land (US -> NASDAQ/NYSE,
+# DE -> Xetra, AT -> Wien, IE/LU-ETFs -> Xetra), dann diese Reihenfolge.
+isin_resolution:
+  prefer_home_market: true
+  fallback_exchanges: [GER, VIE, NMS, NYQ, FRA]
+
+# ---------------------------------------------------------------------
+# Chartanalyse
+# ---------------------------------------------------------------------
+indicators:
+  sma: [20, 50, 200]
+  ema: [20]
+  rsi_period: 14
+  rsi_overbought: 70
+  rsi_oversold: 30
+  macd: [12, 26, 9]              # fast, slow, signal
+  bollinger: {period: 20, std: 2.0}
+  atr_period: 14
+  support_resistance:
+    swing_window: 5              # Bars links/rechts für ein Swing-Hoch/-Tief
+    lookback_days: 250
+    cluster_pct: 1.5             # Swings innerhalb von x % werden zu einem Level
+    min_touches: 2
+  volume_confirm_factor: 1.5     # Ausbruch gilt als bestätigt ab x-fachem Ø-Volumen (20 Tage)
+
+# Score 1–5:  1 = deutlich negativ (Ausstieg prüfen) … 3 = neutral … 5 = deutlich positiv (Einstieg prüfen)
+scoring:
+  weights: {trend: 0.35, momentum: 0.25, volatility: 0.15, levels: 0.25}
+  thresholds: [-0.5, -0.15, 0.15, 0.5]   # Grenzen des Rohwerts (-1…+1) zwischen Score 1|2|3|4|5
+
+# ---------------------------------------------------------------------
+# Alerts – alle Regeln global; pro Aktie überschreibbar (siehe watchlist.yaml / portfolio.yaml)
+# Jede Meldung kommt höchstens einmal pro Tag bzw. einmal pro Kreuzung.
+# ---------------------------------------------------------------------
+alerts:
+  daily_move:
+    enabled: true
+    threshold_pct: 3.0           # Einzelwert: Bewegung ggü. Vortagesschluss (bei 2x/3x erneut)
+    portfolio_threshold_pct: 1.5 # Depot gesamt
+
+  price_levels:
+    enabled: true                # Levels werden pro Aktie definiert (below/above)
+
+  technical_signals:
+    enabled: true
+    signals:                     # Liste kürzen, um einzelne Signale abzuschalten
+      - golden_cross
+      - death_cross
+      - sma200_cross_up
+      - sma200_cross_down
+      - rsi_overbought
+      - rsi_oversold
+      - macd_cross_up
+      - macd_cross_down
+      - breakout_resistance
+      - breakdown_support
+      - bollinger_upper
+      - bollinger_lower
+    only_for: all                # all | portfolio | watchlist
+
+  score_change:
+    enabled: true
+    watchlist_entry_min: 4       # Watchlist: Alert, wenn Score auf >= 4 steigt
+    portfolio_exit_max: 2        # Depot: Alert, wenn Score auf <= 2 fällt
+
+  stops:
+    enabled: true
+    default: {type: atr, multiple: 3.0}  # fixed | percent | trailing_percent | atr  (siehe README)
+    warn_distance_pct: 2.0       # Vorwarnung, wenn Kurs weniger als x % über dem Stop liegt
+
+  portfolio:
+    enabled: true
+    max_drawdown_pct: 10         # Depot (aktuelle Positionen) mehr als x % unter 52-Wochen-Hoch
+    max_position_weight_pct: 20
+    position_limit_ignores_etfs: true   # breite ETFs sind kein Klumpenrisiko
+    max_sector_weight_pct: 40
+
+telegram:
+  enabled: true                  # ohne Token in .env wird nur ins Log geschrieben
+  daily_report: true
