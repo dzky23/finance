@@ -201,6 +201,8 @@ C: dict[str, tuple[str, str]] = {
     "rep.watchlist": ("Watchlist (Score)", "Watchlist (score)"),
     "rep.alerts_today": ("Alerts heute: {n}", "Alerts today: {n}"),
     "disclaimer": ("Technische Heuristik, keine Anlageberatung.", "Technical heuristics, not investment advice."),
+    "alpha": ("Alpha für Tester – einige Module sind noch nicht getestet.",
+              "Alpha for testers – some modules are not tested yet."),
 
     # ------------------------------------------------------------ Fehler der API
     "e.bad_ticker": ("„{raw}“ ist kein gültiges Symbol. Beispiele: NVDA, SAP.DE, VER.VI.",
@@ -235,8 +237,10 @@ C: dict[str, tuple[str, str]] = {
                  "No positions recognised – please check the column mapping."),
 
     # ------------------------------------------------------------ Kommandozeile
-    "cli.help": ("PortWatcher – Depot und Watchlist im Blick. Sprache: general.language oder PORTWATCHER_LANG.",
-                 "PortWatcher – keeps an eye on your portfolio and watchlist. Language: general.language or PORTWATCHER_LANG."),
+    "cli.help": ("PortWatcher – Depot und Watchlist im Blick. Alpha für Tester: in Arbeit, einige Module sind noch "
+                 "nicht getestet. Sprache: general.language oder PORTWATCHER_LANG.",
+                 "PortWatcher – keeps an eye on your portfolio and watchlist. Alpha for testers: work in progress, "
+                 "some modules are not tested yet. Language: general.language or PORTWATCHER_LANG."),
     "cli.h.intro": ("Startbild und Version", "Banner and version"),
     "cli.h.web": ("Web-Oberfläche (Cockpit) starten", "Start the web interface (cockpit)"),
     "cli.h.worker": ("Hintergrunddienst: Prüfungen und Tagesreport", "Background service: checks and daily report"),

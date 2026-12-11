@@ -186,6 +186,10 @@ button { cursor: pointer; }
   height: 22px; padding: 0 8px; border-radius: 11px;
   border: 1px solid var(--line-strong); color: var(--ink2); font-size: 12px; font-weight: 600;
 }
+.chip.alpha { margin-left: -12px; flex: none; text-decoration: none; letter-spacing: .06em; font-size: 11px;
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent); }
+.chip.alpha:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.chip.demo .short { display: none; }
 .chip.demo { border-color: color-mix(in srgb, var(--caution) 60%, transparent); color: var(--caution-text); background: var(--caution-wash); }
 .icon-btn {
   position: relative; display: grid; place-items: center;
@@ -530,6 +534,20 @@ table.imp input.missing { border-color: var(--caution); background: var(--cautio
   .table-wrap { overflow-x: auto; }
 }
 
+/* Handy: Marke, Alpha-Hinweis und Aktionen passen in eine Zeile */
+@media (max-width: 520px) {
+  .brand { font-size: 16px; gap: 7px; }
+  .chip.alpha { margin-left: -6px; height: 18px; padding: 0 5px; font-size: 10px; }
+  .top-actions .icon-btn { width: 32px; }
+  .top-actions { gap: 2px; }
+}
+@media (max-width: 380px) {
+  .top { column-gap: 10px; padding-inline: 10px; }
+  .status { margin-right: 2px; }
+  .chip.demo { padding: 0 6px; font-size: 11px; }
+  .chip.demo .long { display: none; }
+  .chip.demo .short { display: inline; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

@@ -10,7 +10,7 @@
 ██║     ╚██████╔╝██║  ██║   ██║   ╚███╔███╔╝██║  ██║   ██║   ╚██████╗██║  ██║███████╗██║  ██║
 ╚═╝      ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚══╝╚══╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
 ▁▁▂▂▂▃▄▅▄▄▃▃▄▃▃▃▄▃▄▄▅▇▇▇▆▇▇▆▆▅▄▄▅▄▅▄▅▇▇█   ○ Drawdown  ◉ Klumpen  ◉ Trend  ○ Score  ○ Stops
-                                                 PortWatcher 0.3.0  ·  quiet until it matters
+                                           PortWatcher 0.3.0-alpha  ·  quiet until it matters
 ```
 
 ![PortWatcher Rundgang](docs/de/intro.webp)
@@ -18,7 +18,14 @@
 **Ein privates Cockpit für Depot und Watchlist: Chartanalyse, ein Score von 1 bis 5 mit Begründung und Alerts per Telegram – leise im Hintergrund. Auf Deutsch und Englisch.**
 Teil von [`finance`](../): kleine, ehrliche Werkzeuge für mein eigenes Geld.
 
-![status](https://img.shields.io/badge/status-PoC-orange) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![runs on](https://img.shields.io/badge/runs%20on-Docker-2496ED) ![data](https://img.shields.io/badge/data-Yahoo%20Finance-6001D2) ![languages](https://img.shields.io/badge/languages-EN%20%7C%20DE-555)
+> [!WARNING]
+> **ALPHA für Tester.** PortWatcher ist in Arbeit. Einige Module sind noch nicht getestet – vor allem
+> die Live-Verbindungen zu Yahoo Finance und Telegram, ein echter flatex-Export und der Betrieb mit
+> Docker; siehe [Teststand](#teststand). Rechne mit Ecken und Kanten, prüfe, was es dir sagt, und melde
+> bitte, [was nicht funktioniert](https://github.com/dzky23/finance/issues). Die Signale sind keine
+> Anlageberatung.
+
+![status](https://img.shields.io/badge/status-ALPHA%20for%20testers-orange) ![python](https://img.shields.io/badge/python-3.12%2B-blue) ![runs on](https://img.shields.io/badge/runs%20on-Docker-2496ED) ![data](https://img.shields.io/badge/data-Yahoo%20Finance-6001D2) ![languages](https://img.shields.io/badge/languages-EN%20%7C%20DE-555)
 
 ## Zweck
 
@@ -300,6 +307,26 @@ python -m portwatcher telegram-chat-id
 
 Worker und Web teilen sich eine SQLite-Datei im WAL-Modus. Das Cockpit liest, was der Worker
 geschrieben hat, und aktualisiert sich jede Minute.
+
+## Teststand
+
+PortWatcher ist eine Alpha. Die automatischen Tests (`python -m pytest tests`, 45 Tests) laufen mit
+Demo-Kursen und ohne Netz. Das decken sie ab – und das ist noch nicht getestet.
+
+| Bereich | Durch automatische Tests abgedeckt | Noch nicht getestet |
+|---|---|---|
+| Indikatoren und Score | SMA, EMA, RSI und ATR (Wilder, wie TA-Lib), MACD, Bollinger, Unterstützung und Widerstand, Signale, Score-Abbildung | – |
+| Kursdaten | Demo-Kurse; Lesen von Yahoo-Antworten aus vorbereiteten Daten, auch mit Lücke an einer Börse | Yahoo Finance live über Tage und Wochen, Drosselung, Feiertage |
+| ISIN → Symbol | Regeln zur Heimatbörse, mit vorbereiteten Suchergebnissen | Yahoo-Suche live |
+| Währung | Umrechnung in EUR mit Demo-Kursen | echte Wechselkurse |
+| flatex-Import | nachgebaute Exporte (CSV, XLSX, als `.xls` gespeichertes HTML), deutsche Zahlen, Spalten-Synonyme | ein echter flatex-Export |
+| Alert-Regeln | Preismarken einmal pro Übertritt, keine Duplikate im zweiten Lauf, Texte in beiden Sprachen | Score-Wechsel, Stop erreicht/nahe und Drawdown haben keine eigenen Tests |
+| Stops | – | Chandelier-Ratsche, Trailing-, Prozent- und fester Stop haben keine eigenen Tests |
+| Telegram | Nachrichtentext, Bündelung und Tagesreport, an einen Ersatz geschickt | Senden über einen echten Bot |
+| Hintergrunddienst | Prüfung und Tagesreport werden eingeplant | lange Läufe über echte Handelstage |
+| Cockpit und API | alle Endpunkte im Demo-Modus, beide Sprachen; Layout in Chromium bei 1600, 1440, 1280 und 390 px | Firefox, Safari, echte Handys |
+| Docker | – | Image bauen und `docker compose up` |
+| ARM | – | alles |
 
 ## Bekannte Grenzen
 

@@ -205,5 +205,5 @@ def format_report(app: App, instruments: dict[str, Instrument], analyses: dict[s
 
     since = now.replace(hour=0, minute=0, second=0).astimezone(ZoneInfo("UTC")).isoformat()
     lines.append(_e(t("rep.alerts_today", n=len(app.store.list_alerts(since_iso=since)))))
-    lines.append(f"<i>{_e(t('disclaimer'))}</i>")
+    lines.append(f"<i>{_e(t('disclaimer'))} {_e(t('alpha'))}</i>")
     return "\n".join(lines)

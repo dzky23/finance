@@ -6,6 +6,9 @@ window.PW_I18N = {
   de: {
     // Kopfzeile
     "brand.aria": "PortWatcher – Depot",
+    "alpha.chip": "ALPHA",
+    "alpha.title": "Alpha für Tester: PortWatcher ist in Arbeit, einige Module sind noch nicht getestet. Klick zeigt den Teststand.",
+    "alpha.href": "https://github.com/dzky23/finance/blob/main/portwatcher/README.de.md#teststand",
     "kpi.value": "Depotwert",
     "kpi.today": "Heute",
     "kpi.since": "Seit Einstand",
@@ -19,6 +22,7 @@ window.PW_I18N = {
     "lamp.state.warn": "Warnung",
     "lamp.nothing": "Keine Auffälligkeiten",
     "status.demo": "Demo-Daten",
+    "status.demo.short": "Demo",
     "status.demo.title": "Synthetische Kurse. Für echte Kurse in .env PORTWATCHER_DATA_SOURCE=yfinance setzen.",
     "status.asof": "Stand {t}",
     "btn.refresh": "Kurse jetzt aktualisieren",
@@ -204,6 +208,9 @@ window.PW_I18N = {
   },
   en: {
     "brand.aria": "PortWatcher – portfolio",
+    "alpha.chip": "ALPHA",
+    "alpha.title": "Alpha for testers: PortWatcher is work in progress and some modules are not tested yet. Click for the test status.",
+    "alpha.href": "https://github.com/dzky23/finance/blob/main/portwatcher/README.md#test-status",
     "kpi.value": "Portfolio value",
     "kpi.today": "Today",
     "kpi.since": "Since purchase",
@@ -217,6 +224,7 @@ window.PW_I18N = {
     "lamp.state.warn": "warning",
     "lamp.nothing": "Nothing unusual",
     "status.demo": "Demo data",
+    "status.demo.short": "Demo",
     "status.demo.title": "Synthetic prices. Set PORTWATCHER_DATA_SOURCE=yfinance in .env for real prices.",
     "status.asof": "As of {t}",
     "btn.refresh": "Update prices now",

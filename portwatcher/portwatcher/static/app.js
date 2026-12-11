@@ -184,7 +184,7 @@
     }
     const when = meta.last_fetch ? hhmm.format(new Date(meta.last_fetch)) : null;
     $("#status").innerHTML =
-      (meta.data_source === "demo" ? `<span class="chip demo" title="${esc(L("status.demo.title"))}">${L("status.demo")}</span>` : "") +
+      (meta.data_source === "demo" ? `<span class="chip demo" title="${esc(L("status.demo.title"))}"><span class="long">${L("status.demo")}</span><span class="short">${L("status.demo.short")}</span></span>` : "") +
       (when ? `<span class="when">${L("status.asof", { t: when })}</span>` : "");
     const n = S.data.alerts_24h;
     $("#alert-count").hidden = !n;
