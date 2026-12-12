@@ -2,16 +2,12 @@
 
 [English](README.md) · **Deutsch** · [Glossar DE ↔ EN](docs/GLOSSARY.md)
 
-```
-██████╗  ██████╗ ██████╗ ████████╗██╗    ██╗ █████╗ ████████╗ ██████╗██╗  ██╗███████╗██████╗
-██╔══██╗██╔═══██╗██╔══██╗╚══██╔══╝██║    ██║██╔══██╗╚══██╔══╝██╔════╝██║  ██║██╔════╝██╔══██╗
-██████╔╝██║   ██║██████╔╝   ██║   ██║ █╗ ██║███████║   ██║   ██║     ███████║█████╗  ██████╔╝
-██╔═══╝ ██║   ██║██╔══██╗   ██║   ██║███╗██║██╔══██║   ██║   ██║     ██╔══██║██╔══╝  ██╔══██╗
-██║     ╚██████╔╝██║  ██║   ██║   ╚███╔███╔╝██║  ██║   ██║   ╚██████╗██║  ██║███████╗██║  ██║
-╚═╝      ╚═════╝ ╚═╝  ╚═╝   ╚═╝    ╚══╝╚══╝ ╚═╝  ╚═╝   ╚═╝    ╚═════╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝
-▁▁▂▂▂▃▄▅▄▄▃▃▄▃▃▃▄▃▄▄▅▇▇▇▆▇▇▆▆▅▄▄▅▄▅▄▅▇▇█   ○ Drawdown  ◉ Klumpen  ◉ Trend  ○ Score  ○ Stops
-                                           PortWatcher 0.4.0-alpha  ·  quiet until it matters
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/banner/banner-de-dark.svg">
+  <img src="docs/banner/banner-de-light.svg" width="760" alt="PortWatcher">
+</picture>
+
+<sub>PortWatcher 0.4.0-alpha · quiet until it matters</sub>
 
 ![PortWatcher Rundgang](docs/de/intro.webp)
 
